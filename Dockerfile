@@ -1,6 +1,10 @@
 FROM eclipse-temurin:21-jdk-jammy@sha256:22f88be5b263ffcbe2e2d70eeea13478a6010736146194f0bfb7f68d91d5bbf1 AS build
 WORKDIR /source
 ENV JAVA_TOOL_OPTIONS=-XX:ActiveProcessorCount=4
+# Maven Wrapper must download the ZIP that matches distributionSha256Sum.
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends unzip \
+    && rm -rf /var/lib/apt/lists/*
 COPY .mvn .mvn
 COPY --chmod=755 mvnw .
 COPY pom.xml .
