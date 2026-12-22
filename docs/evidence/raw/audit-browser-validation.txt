@@ -1,0 +1,3 @@
+  ok 1 tests\routes.spec.ts:11:1 › administrator edits live routes and sees operational data (5.8s)
+  ok 2 tests\routes.spec.ts:97:1 › mobile console shows sign-in errors and keeps the viewport usable (1.2s)
+  2 passed (14.3s)

@@ -21,9 +21,17 @@ TARGETS = {
     "single": "gateway-a:8080",
     "dual": "gateway-a:8080,gateway-b:8080",
 }
+POLICY_PATHS = {
+    "direct": "/bench/cached/payload?fixture=1",
+    "single": "/bench/cached/payload?fixture=1",
+    "dual": "/bench/cached/payload?fixture=1",
+    "sliding": "/bench-sliding/cached/payload?fixture=1",
+    "least": "/bench-least/cached/payload?fixture=1",
+    "cached": "/bench-cache/cached/payload?fixture=1",
+}
 
 
-def matrix(output, clients, warm, steady, repeats, resume, resume_image):
+def matrix(output, clients, warm, steady, repeats, resume, resume_image, policies):
     credentials()
     output.mkdir(parents=True, exist_ok=True)
     env = os.environ | {"GATEFLOW_BENCH_OUTPUT": str(output)}
@@ -69,12 +77,16 @@ def matrix(output, clients, warm, steady, repeats, resume, resume_image):
         compose("up", "-d", "--wait", "--wait-timeout", "90", "--no-build", "gateway-a", "gateway-b")
         for vus in clients:
             for repeat in range(1, repeats + 1):
-                for topology, urls in TARGETS.items():
+                paths = POLICY_PATHS if policies else dict.fromkeys(TARGETS, "/bench?fixture=1")
+                for topology, path in paths.items():
+                    urls = TARGETS.get(topology, TARGETS["dual"])
                     name = f"{topology}-{vus:03d}vu-r{repeat}"
                     result = output / (name + ".json")
                     if result.exists():
                         expected = {"topology": topology, "vus": vus, "warmupSeconds": warm, "steadySeconds": steady}
-                        if not resume or json.loads(result.read_text(encoding="utf-8"))["metadata"] != expected:
+                        measured = json.loads(result.read_text(encoding="utf-8"))["metadata"]
+                        if (not resume or any(measured.get(field) != value for field, value in expected.items())
+                                or measured.get("path", "/bench?fixture=1") != path):
                             raise ValueError(f"Existing result does not match the planned trial: {name}")
                         continue
                     print(f"Running {name} ({warm}s warm-up, {steady}s measured)", flush=True)
@@ -83,7 +95,7 @@ def matrix(output, clients, warm, steady, repeats, resume, resume_image):
                         compose("run", "--rm", "--no-deps", "-T",
                                 "-e", f"VUS={vus}", "-e", f"TARGETS={urls}",
                                 "-e", f"WARM_SECONDS={warm}", "-e", f"STEADY_SECONDS={steady}",
-                                "-e", f"TOPOLOGY={topology}", "-e", f"RESULT_NAME={name}", "k6",
+                                "-e", f"TOPOLOGY={topology}", "-e", f"BENCH_PATH={path}", "-e", f"RESULT_NAME={name}", "k6",
                                 "run", "--quiet", "/scripts/run.js")
                         if resources:
                             (output / f"{name}.resources.json").write_text(
@@ -97,7 +109,8 @@ def matrix(output, clients, warm, steady, repeats, resume, resume_image):
 
 def write_summary(output):
     fields = ["run", "topology", "vus", "requests", "successes", "429", "errors", "unclassified", "error_percent",
-              "rps", "success_rps", "p50_ms", "p95_ms", "p99_ms", "success_p95_ms"]
+              "rps", "success_rps", "p50_ms", "p95_ms", "p99_ms", "success_p95_ms",
+              "average_ms", "cache_hits", "http_503"]
     with (output / "summary.csv").open("w", newline="", encoding="utf-8") as target:
         rows = csv.writer(target)
         rows.writerow(fields)
@@ -114,7 +127,9 @@ def write_summary(output):
             rows.writerow([path.stem, meta["topology"], meta["vus"], count, ok, limited, errors, unclassified,
                            round(100 * errors / count, 3), round(count / meta["steadySeconds"], 2),
                            round(ok / meta["steadySeconds"], 2), round(lat["med"], 3),
-                           round(lat["p(95)"], 3), round(lat["p(99)"], 3), ok_lat.get("p(95)")])
+                           round(lat["p(95)"], 3), round(lat["p(99)"], 3), ok_lat.get("p(95)"),
+                           lat.get("avg"), m.get("steady_cache_hits", {}).get("values", {}).get("count"),
+                           m.get("steady_503", {}).get("values", {}).get("count")])
 
 
 def sample_resources(delay):
@@ -136,10 +151,13 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("output", type=Path)
     parser.add_argument("--quick", action="store_true")
+    parser.add_argument("--policies", action="store_true", help="Also compare sliding window, least connections, and cache")
+    parser.add_argument("--vus", type=int, nargs="+", choices=[10, 50, 100], help="Choose virtual-user levels")
     parser.add_argument("--resume", action="store_true")
     parser.add_argument("--resume-image", help="Explicit replacement reference if the original image is unavailable")
     args = parser.parse_args()
     if args.resume_image and not args.resume:
         parser.error("--resume-image requires --resume")
-    matrix(args.output.resolve(), [10] if args.quick else [10, 50, 100],
-           2 if args.quick else 10, 3 if args.quick else 30, 1 if args.quick else 3, args.resume, args.resume_image)
+    matrix(args.output.resolve(), args.vus or ([10] if args.quick or args.policies else [10, 50, 100]),
+           2 if args.quick else 10, 3 if args.quick else 30, 1 if args.quick else 3,
+           args.resume, args.resume_image, args.policies)

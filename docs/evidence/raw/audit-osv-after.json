@@ -1,0 +1,9 @@
+{
+  "source": "OSV querybatch",
+  "runtimeCoordinates": 129,
+  "patchedPackages": {
+    "com.ongres.scram:scram-client": "3.3",
+    "com.ongres.scram:scram-common": "3.3"
+  },
+  "matches": []
+}

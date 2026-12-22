@@ -1,0 +1,25 @@
+startup.log
+#28 12.38 [INFO] BUILD SUCCESS
+#31 0.780 openjdk version "21.0.13.1" 2026-11-17 LTS
+#31 8.758 [INFO] Compiling 21 source files with javac [debug parameters release 21] to target/classes
+#31 13.45 [INFO] Compiling 8 source files with javac [debug parameters release 21] to target/test-classes
+#31 24.99 [INFO] Tests run: 44, Failures: 0, Errors: 0, Skipped: 0
+#31 26.94 [INFO] BUILD SUCCESS
+ Container gateflow-audit-final02-redis-1 Healthy
+ Container gateflow-audit-final02-redis-1 Healthy
+ Container gateflow-audit-final02-upstream-a-1 Healthy
+ Container gateflow-audit-final02-upstream-b-1 Healthy
+ Container gateflow-audit-final02-upstream-a-1 Healthy
+ Container gateflow-audit-final02-upstream-b-1 Healthy
+ Container gateflow-audit-final02-postgres-1 Healthy
+ Container gateflow-audit-final02-postgres-1 Healthy
+ Container gateflow-audit-final02-gateway-a-1 Healthy
+ Container gateflow-audit-final02-prometheus-1 Healthy
+ Container gateflow-audit-final02-grafana-1 Healthy
+ Container gateflow-audit-final02-redis-1 Healthy
+ Container gateflow-audit-final02-upstream-a-1 Healthy
+ Container gateflow-audit-final02-gateway-a-1 Healthy
+ Container gateflow-audit-final02-upstream-b-1 Healthy
+ Container gateflow-audit-final02-postgres-1 Healthy
+ Container gateflow-audit-final02-gateway-b-1 Healthy
+ Container gateflow-audit-final02-dashboard-1 Healthy

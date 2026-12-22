@@ -30,3 +30,11 @@ Route revision convergence is eventual, and replicas are independently consisten
 - `f07139a` — Provision Prometheus, Grafana and the k6 matrix.
 - `e173757` — Add persistent live routes and administration console.
 - See the local Git log for the final evidence and benchmark collector commit.
+
+## Final audit follow-through
+
+The independent audit hardened cache keys and metadata handling, added observable admission rejections and direct upstream probes, isolated the fault-suite data, and remediated a transitive SCRAM advisory. Use [the release gate](../evidence/FINAL.md) for the latest counts instead of the historical runs in this handoff. It links the 41-item audit, six-case k6 comparison, fault evidence and explicit release limits.
+
+Start with the [two-hour walkthrough and study plan](../learning/STUDY_PLAN.md) for interview preparation. Local commits and a reproducible demo are available. GitHub-hosted CI and publication need repository approval.
+
+Audit implementation is in `6db9198` and the learning materials are in `bafc367`. The final comparison used 18 repeated 10-VU policy trials. The previous 50/100-VU trials remain separate. The final audited Compose run and follow-ups stopped their temporary containers while leaving the original demo running.

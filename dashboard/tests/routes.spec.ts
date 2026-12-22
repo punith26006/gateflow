@@ -101,9 +101,27 @@ test('mobile console shows sign-in errors and keeps the viewport usable', async 
   await page.getByRole('button', { name: 'Sign in' }).click()
   await expect(page.getByRole('alert')).toContainText('invalid')
   await page.getByLabel('Administrator token').fill(adminToken())
+  let resume = () => {}
+  const held = new Promise<void>(resolveRequest => { resume = resolveRequest })
+  await page.route('**/control/routes', async route => {
+    await held
+    await route.continue()
+  }, { times: 1 })
   await page.getByRole('button', { name: 'Sign in' }).click()
+  try {
+    await expect(page.getByRole('button', { name: 'Signing in…' })).toBeDisabled()
+  } finally {
+    resume()
+  }
   await expect(page.getByRole('heading', { name: 'Route configuration' })).toBeVisible()
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390)
+  await page.getByRole('button', { name: 'New route' }).click()
+  await page.getByLabel('Route ID').fill(`ui-invalid-${randomBytes(4).toString('hex')}`)
+  await page.getByLabel('Path prefix').fill('relative-path')
+  await page.getByLabel('upstream-a').check()
+  await page.getByRole('button', { name: 'Save route' }).click()
+  await expect(page.getByRole('dialog').getByRole('alert')).toContainText('failed validation')
+  await page.getByRole('button', { name: 'Cancel' }).click()
   await page.getByRole('button', { name: 'Upstreams' }).click()
   await expect(page.getByRole('heading', { name: 'Upstream health' })).toBeVisible()
 })

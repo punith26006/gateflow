@@ -1,0 +1,20 @@
+{
+  "source": "OSV querybatch",
+  "runtimeCoordinates": 129,
+  "matches": [
+    {
+      "package": "com.ongres.scram:scram-client",
+      "version": "3.2",
+      "advisories": [
+        "GHSA-p9jg-fcr6-3mhf"
+      ]
+    },
+    {
+      "package": "com.ongres.scram:scram-common",
+      "version": "3.2",
+      "advisories": [
+        "GHSA-p9jg-fcr6-3mhf"
+      ]
+    }
+  ]
+}

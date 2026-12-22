@@ -1,0 +1,5 @@
+AssertionError: Both probe readings did not become 0 for upstream-a
+scraped 200 [('gateway-a:9091', 'upstream-a', '1'), ('gateway-a:9091', 'upstream-b', '1'), ('gateway-b:9091', 'upstream-a', '1'), ('gateway-b:9091', 'upstream-b', '1')]
+scraped 200 [('gateway-a:9091', 'upstream-a', '0'), ('gateway-a:9091', 'upstream-b', '1'), ('gateway-b:9091', 'upstream-a', '0'), ('gateway-b:9091', 'upstream-b', '1')]
+scraped 200 [('gateway-a:9091', 'upstream-a', '0'), ('gateway-a:9091', 'upstream-b', '1'), ('gateway-b:9091', 'upstream-a', '0'), ('gateway-b:9091', 'upstream-b', '1')]
+scraped 200 [('gateway-a:9091', 'upstream-a', '0'), ('gateway-a:9091', 'upstream-b', '1'), ('gateway-b:9091', 'upstream-a', '0'), ('gateway-b:9091', 'upstream-b', '1')]

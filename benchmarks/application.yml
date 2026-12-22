@@ -9,3 +9,31 @@ gateflow:
       quota:
         capacity: 1000000
         refill-per-second: 100000
+    - id: bench-sliding
+      prefix: /bench-sliding
+      methods: [GET]
+      auth: PUBLIC
+      upstreams: [upstream-a, upstream-b]
+      quota:
+        algorithm: SLIDING_WINDOW
+        capacity: 10000
+        refill-per-second: 0
+        window-seconds: 1
+    - id: bench-least
+      prefix: /bench-least
+      methods: [GET]
+      auth: PUBLIC
+      balance: LEAST_CONNECTIONS
+      upstreams: [upstream-a, upstream-b]
+      quota:
+        capacity: 1000000
+        refill-per-second: 100000
+    - id: bench-cache
+      prefix: /bench-cache
+      methods: [GET]
+      auth: PUBLIC
+      cache-seconds: 1
+      upstreams: [upstream-a, upstream-b]
+      quota:
+        capacity: 1000000
+        refill-per-second: 100000

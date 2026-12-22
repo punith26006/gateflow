@@ -1,0 +1,68 @@
+[
+  {
+    "BlockIO": "0B / 0B",
+    "CPUPerc": "14.47%",
+    "Container": "db969a4781677fb2b06b217c883a0ccc8663ac1cf0ca71fabda580df9f73a902",
+    "ID": "db969a478167",
+    "MemPerc": "0.31%",
+    "MemUsage": "24.25MiB / 7.607GiB",
+    "Name": "gateflow-bench-k6-run-893af444bd9c",
+    "NetIO": "2.96MB / 1.42MB",
+    "PIDs": "17"
+  },
+  {
+    "BlockIO": "0B / 0B",
+    "CPUPerc": "0.22%",
+    "Container": "69941028127ce3227f110e7a4719cbaf7a663224be536a8a9a7456aae21795f0",
+    "ID": "69941028127c",
+    "MemPerc": "57.34%",
+    "MemUsage": "293.6MiB / 512MiB",
+    "Name": "gateflow-bench-gateway-a-1",
+    "NetIO": "59.1MB / 116MB",
+    "PIDs": "35"
+  },
+  {
+    "BlockIO": "0B / 0B",
+    "CPUPerc": "5.24%",
+    "Container": "bafa1c22953f3b82ee4b7f5e03523ec35fc4830adcc907451b4a255a30f4bac7",
+    "ID": "bafa1c22953f",
+    "MemPerc": "56.75%",
+    "MemUsage": "290.5MiB / 512MiB",
+    "Name": "gateflow-bench-gateway-b-1",
+    "NetIO": "47.4MB / 101MB",
+    "PIDs": "35"
+  },
+  {
+    "BlockIO": "0B / 0B",
+    "CPUPerc": "0.02%",
+    "Container": "2a54835487fe13fda8af4af732cb657aab7c87535e48fbc238c20da555106aca",
+    "ID": "2a54835487fe",
+    "MemPerc": "14.83%",
+    "MemUsage": "14.24MiB / 96MiB",
+    "Name": "gateflow-bench-upstream-b-1",
+    "NetIO": "12.3MB / 24.4MB",
+    "PIDs": "1"
+  },
+  {
+    "BlockIO": "0B / 0B",
+    "CPUPerc": "9.45%",
+    "Container": "528e888affb547b7dedc688bc53735a63ba526ee2c822d81442580be8d9f3447",
+    "ID": "528e888affb5",
+    "MemPerc": "13.86%",
+    "MemUsage": "13.3MiB / 96MiB",
+    "Name": "gateflow-bench-upstream-a-1",
+    "NetIO": "15.8MB / 31.7MB",
+    "PIDs": "11"
+  },
+  {
+    "BlockIO": "0B / 0B",
+    "CPUPerc": "0.75%",
+    "Container": "6c64da8208fdbfca871872247e2ccaad8bed32570cba3be1db17c57749f43d4b",
+    "ID": "6c64da8208fd",
+    "MemPerc": "6.85%",
+    "MemUsage": "8.766MiB / 128MiB",
+    "Name": "gateflow-bench-redis-1",
+    "NetIO": "62.2MB / 14.3MB",
+    "PIDs": "6"
+  }
+]

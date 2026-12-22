@@ -48,4 +48,79 @@ Caching requires a public, explicitly enabled route. A bodyless request must be 
 
 ## Health and observability
 
-The management listener exposes Actuator health and Prometheus metrics via a separate localhost port. Liveness tracks the application. Readiness requires the application and Redis. Upstream reachability is reflected in passive breaker gauges and request outcomes, so readiness can remain up while both backends are down. Request metrics record handler latency to response creation, grouped by configured route and HTTP outcome. Attempt and breaker metrics use configured upstream names. Credentials, request bodies, identities and raw URLs are excluded from metric dimensions.
+The management listener exposes Actuator health and Prometheus metrics via a separate localhost port. Liveness tracks the application. Readiness requires the application, Redis, and in the control profile an activated route snapshot. Upstream reachability is measured independently of readiness, which can remain up while both backends are down. Request metrics record handler latency to response creation, grouped by configured route and HTTP outcome. Admission overload uses its own bounded label. Attempt and breaker metrics use configured upstream names. Credentials, request bodies, identities and raw URLs are excluded from metric dimensions.
+
+The local stack also runs an independent bounded HEAD probe of the configured upstreams. Its last result is separate from the traffic circuit, so a responding probe can coexist with a locally open circuit. The probe path comes from startup configuration.
+
+## HTTP request lifecycle
+
+```mermaid
+flowchart LR
+  A[Netty ingress] --> B[Admission filter]
+  B --> C[Target, route and method]
+  C --> D[Authenticate]
+  D --> E[Redis quota]
+  E --> F[Capped body and cache check]
+  F -- Miss or bypass --> G[Candidate and circuit]
+  G --> H[Upstream]
+  F -- Hit --> I[Response]
+  H --> I
+  I --> J[Metrics and release]
+```
+
+Admission, target validation and route matching precede authentication. GateFlow checks quota before serving a cache hit.
+
+## Authentication flow
+
+```mermaid
+flowchart TD
+  A[Selected route] --> B{Access policy}
+  B -- Public --> P[Anonymous quota identity]
+  B -- API key --> K[Configured digest comparison]
+  B -- JWT --> J[Library verification and claims validation]
+  K --> V{Accepted}
+  J --> V
+  V -- Yes --> I[Verified identity]
+  V -- No --> U[401]
+```
+
+The combined mode accepts one permitted credential type. Admin authentication uses a separate verifier outside this data-plane flow.
+
+## Balancing
+
+```mermaid
+flowchart LR
+  A[Route peers] --> B[Rotate start cursor]
+  B --> C{Least connections}
+  C -- Yes --> D[Rank by local in-flight count]
+  C -- No --> E[Retain rotation]
+  D --> F[Circuit permission]
+  E --> F
+  F -- Denied --> G[Next eligible peer]
+  F -- Allowed --> H[Count and execute attempt]
+  H --> I[Release count on terminal signal]
+```
+
+## Circuit state
+
+```mermaid
+stateDiagram-v2
+  [*] --> Closed
+  Closed --> Open: Threshold reached
+  Open --> HalfOpen: Cooldown and eligible call
+  HalfOpen --> Closed: Successful permitted trial
+  HalfOpen --> Open: Failed trial
+```
+
+## Monitoring architecture
+
+```mermaid
+flowchart LR
+  A[Gateway A Actuator] --> P[Prometheus]
+  B[Gateway B Actuator] --> P
+  P --> F[Grafana]
+  P --> C[Authenticated control metrics]
+  C --> U[React console]
+```
+
+See [database design](database-design.md) for the Redis algorithm, configuration propagation, and PostgreSQL schema diagrams.

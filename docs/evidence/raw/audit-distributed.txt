@@ -1,0 +1,29 @@
+distributed.log
+ Container gateflow-audit-final02-upstream-a-1 Stopping
+ Container gateflow-audit-final02-upstream-a-1 Stopped
+ Container gateflow-audit-final02-upstream-a-1 Starting
+ Container gateflow-audit-final02-upstream-a-1 Started
+upstream-a: traffic continued through upstream-b on both replicas, probes showed down then up.
+ Container gateflow-audit-final02-upstream-b-1 Stopping
+ Container gateflow-audit-final02-upstream-b-1 Stopped
+ Container gateflow-audit-final02-upstream-b-1 Starting
+ Container gateflow-audit-final02-upstream-b-1 Started
+upstream-b: traffic continued through upstream-a on both replicas, probes showed down then up.
+ Container gateflow-audit-final02-gateway-a-1 Stopping
+ Container gateflow-audit-final02-gateway-a-1 Stopped
+ Container gateflow-audit-final02-redis-1 Waiting
+ Container gateflow-audit-final02-postgres-1 Waiting
+ Container gateflow-audit-final02-upstream-a-1 Waiting
+ Container gateflow-audit-final02-upstream-b-1 Waiting
+ Container gateflow-audit-final02-upstream-a-1 Healthy
+ Container gateflow-audit-final02-redis-1 Healthy
+ Container gateflow-audit-final02-upstream-b-1 Healthy
+ Container gateflow-audit-final02-postgres-1 Healthy
+ Container gateflow-audit-final02-gateway-a-1 Starting
+ Container gateflow-audit-final02-gateway-a-1 Started
+Gateway A stopped and restarted. Gateway B served traffic, and A reloaded the persisted revision.
+A committed route edit activated on both replicas during live traffic. Observed statuses were 200 and 404.
+
+audit-request-faults.log
+Closing a live client socket released the upstream attempt, recorded cancellation, and left the gateway usable.
+A valid POST received 504 from the deliberately slow fixture and added exactly one upstream timeout.

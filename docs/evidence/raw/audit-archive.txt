@@ -1,0 +1,9 @@
+audit-final-archive-java.log
+#10 10.56 [INFO] BUILD SUCCESS
+#12 0.478 openjdk version "21.0.13.1" 2026-11-17 LTS
+#12 20.65 [INFO] Tests run: 44, Failures: 0, Errors: 0, Skipped: 0
+#12 22.20 [INFO] BUILD SUCCESS
+
+audit-final-archive-dashboard.log
+#11 5.930 vite v8.4.5 building client environment for production...
+#11 6.394 ✓ built in 460ms

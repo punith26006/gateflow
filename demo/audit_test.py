@@ -1,11 +1,14 @@
 """Additional final-audit checks against a disposable GateFlow Compose project."""
 
+import argparse
 from concurrent.futures import ThreadPoolExecutor
+import http.client
+import socket
 from threading import Event
 import time
 
 from control_test import ControlChecks, document
-from manage import MANAGEMENT, PORTS, PROJECT, await_status, compose, expect, request
+from manage import MANAGEMENT, PORTS, PROJECT, await_status, compose, credentials, expect, request
 
 
 def expect_probe(checks, upstream, expected):
@@ -90,13 +93,59 @@ def update_under_traffic(checks):
     print("A committed route edit activated on both replicas during live traffic. Observed statuses were 200 and 404.")
 
 
+def metric(name, labels=()):
+    _, body = expect(request(MANAGEMENT[0], "/actuator/prometheus"), 200, "gateway metrics")
+    return sum(float(line.rsplit(" ", 1)[1]) for line in body.decode().splitlines()
+               if line.startswith(name + "{") and all(label in line for label in labels))
+
+
+def until(predicate, seconds, context):
+    deadline = time.monotonic() + seconds
+    while time.monotonic() < deadline:
+        if predicate():
+            return
+        time.sleep(0.025)
+    raise AssertionError(context)
+
+
+def request_faults():
+    name = "gateflow_request_seconds_count"
+    labels = ('route="catalog"', 'outcome="cancelled"')
+    cancelled = metric(name, labels)
+    connection = http.client.HTTPConnection("127.0.0.1", PORTS[0], timeout=4)
+    try:
+        connection.request("GET", "/api/catalog/slow")
+        until(lambda: metric("gateflow_upstream_inflight") >= 1, 0.8, "Slow GET did not reach an upstream")
+        connection.sock.shutdown(socket.SHUT_RDWR)
+    finally:
+        connection.close()
+    until(lambda: metric("gateflow_upstream_inflight") == 0 and metric(name, labels) > cancelled,
+          2, "Cancelled client did not release the attempt and record cancellation")
+    expect(request(PORTS[0], "/api/catalog"), 200, "traffic after cancellation")
+    print("Closing a live client socket released the upstream attempt, recorded cancellation, and left the gateway usable.")
+
+    timeouts = ('outcome="upstream_timeout"',)
+    previous = metric("gateflow_upstream_attempt_total", timeouts)
+    expect(request(PORTS[0], "/api/orders/slow", method="POST",
+                   headers={"X-API-Key": credentials()["api_key"], "Content-Type": "application/json"},
+                   body=b'{"order":"audit-fixture"}'), 504, "bounded failing mutation")
+    assert metric("gateflow_upstream_attempt_total", timeouts) == previous + 1
+    assert metric("gateflow_upstream_inflight") == 0
+    print("A valid POST received 504 from the deliberately slow fixture and added exactly one upstream timeout.")
+
+
 if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--request-faults-only", action="store_true")
+    arguments = parser.parse_args()
     if not PROJECT.startswith("gateflow-audit-"):
         raise SystemExit("Use a dedicated gateflow-audit-* Compose project for this fault suite.")
-    checks = ControlChecks()
-    try:
-        isolated_upstream_failures(checks)
-        gateway_recovery(checks)
-        update_under_traffic(checks)
-    finally:
-        checks.clean()
+    if not arguments.request_faults_only:
+        checks = ControlChecks()
+        try:
+            isolated_upstream_failures(checks)
+            gateway_recovery(checks)
+            update_under_traffic(checks)
+        finally:
+            checks.clean()
+    request_faults()

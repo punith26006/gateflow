@@ -86,12 +86,14 @@ Invoke-RestMethod 'http://127.0.0.1:8081/control/state' -Headers $adminHeaders
 
 ## Benchmarks and walkthrough
 
-See the [k6 results and procedure](benchmarks/README.md), the [recorded demo](docs/demo.md), the [Day 2 handoff](docs/handoff/DAY_2.md), and the [release audit](docs/evidence/FINAL.md).
+See the [final k6 results](docs/benchmark-results.md), [recorded demo](docs/demo.md), [Day 2 handoff](docs/handoff/DAY_2.md), and [release audit](docs/evidence/FINAL.md).
+
+For maintenance and interview practice, start with the [30-chapter learning guide](docs/learning/README.md), [seven-day study plan](docs/learning/STUDY_PLAN.md), and [50 interview questions](docs/interview.md). The [API reference](docs/api-reference.md), [deployment instructions](docs/deployment.md), and [troubleshooting guide](docs/troubleshooting.md) cover supported local workflows.
 
 ## Configuration and limits
 
 [application.yml](src/main/resources/application.yml) supplies the startup seeds and static upstream allowlist. Compose activates the `control` profile. The PostgreSQL record is authoritative after initialization. The standalone profile can use a fixed YAML snapshot. Protected routes require configuration for every credential type they accept. Keep the generated credentials under Git-ignored `.local/` and use the same namespace, policies, and credentials on replicas that share Redis.
 
-GateFlow buffers bounded HTTP/1.1 payloads and keeps breaker state, least-connections counts, and optional response cache entries locally. The demo runs plaintext HTTP on localhost, uses a single PostgreSQL primary and one ephemeral Redis primary, and infers upstream availability from traffic. A production-facing deployment needs TLS and stricter network and database isolation. WebSocket, CONNECT, streaming responses and browser-session proxying are outside the supported contract.
+GateFlow buffers bounded HTTP/1.1 payloads and keeps breaker state, least-connections counts, and optional response cache entries locally. The demo runs plaintext HTTP on localhost and uses one PostgreSQL primary and one ephemeral Redis primary. The dashboard shows both direct HTTP reachability probes and traffic-driven circuits. A production-facing deployment needs TLS and stricter network and database isolation. WebSocket, CONNECT, streaming responses and browser-session proxying are outside the supported contract.
 
 See [architecture and decisions](docs/architecture.md), [Day 1 test evidence](docs/evidence/2026-12-22.md), and the [Day 1 handoff](docs/handoff/DAY_1.md).

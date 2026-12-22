@@ -1,0 +1,14 @@
+control.log
+ Container gateflow-audit-final02-postgres-1 Stopping
+ Container gateflow-audit-final02-postgres-1 Stopped
+ Container gateflow-audit-final02-gateway-b-1 Restarting
+ Container gateflow-audit-final02-gateway-b-1 Started
+ Container gateflow-audit-final02-postgres-1 Recreate
+ Container gateflow-audit-final02-postgres-1 Recreated
+ Container gateflow-audit-final02-postgres-1 Starting
+ Container gateflow-audit-final02-postgres-1 Started
+ Container gateflow-audit-final02-postgres-1 Waiting
+ Container gateflow-audit-final02-postgres-1 Healthy
+Sliding-window fixtures passed (same timestamp, boundary, cap, TTL, and clock rollback).
+Sliding window admitted exactly 3 of 10 across both gateways. Cache hit, query/Vary isolation, credential exclusions, and origin TTL verified.
+Verified authenticated CRUD, validation before activation, PostgreSQL failure and persistence, concurrent revisions, and replica convergence.

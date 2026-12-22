@@ -1,0 +1,5 @@
+browser.log
+Running 2 tests using 1 worker
+  ok 1 tests\routes.spec.ts:11:1 › administrator edits live routes and sees operational data (1.1m)
+  ok 2 tests\routes.spec.ts:97:1 › mobile console shows sign-in errors and keeps the viewport usable (614ms)
+  2 passed (1.2m)
