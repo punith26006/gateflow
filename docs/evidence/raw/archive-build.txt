@@ -1,0 +1,11 @@
+#10 5.749 [INFO] BUILD SUCCESS
+#12 0.429 openjdk version "21.0.13.1" 2026-11-17 LTS
+#12 3.325 [INFO] Compiling 15 source files with javac [debug parameters release 21] to target/classes
+#12 5.123 [INFO] Compiling 6 source files with javac [debug parameters release 21] to target/test-classes
+#12 7.510 [INFO] Tests run: 2, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.169 s -- in com.gateflow.balance.RoundRobinTest
+#12 7.927 [INFO] Tests run: 3, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.429 s -- in com.gateflow.auth.RequestAuthenticationTest
+#12 8.286 [INFO] Tests run: 1, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.368 s -- in com.gateflow.proxy.AdmissionFilterTest
+#12 11.67 [INFO] Tests run: 6, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 3.375 s -- in com.gateflow.proxy.ProxyClientTest
+#12 11.82 [INFO] Tests run: 18, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.152 s -- in com.gateflow.routing.RouteTableTest
+#12 12.16 [INFO] Tests run: 30, Failures: 0, Errors: 0, Skipped: 0
+#12 13.70 [INFO] BUILD SUCCESS

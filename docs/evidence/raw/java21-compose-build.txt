@@ -1,0 +1,21 @@
+#15 0.757 openjdk version "21.0.13.1" 2026-11-17 LTS
+#15 5.546 [INFO] Compiling 15 source files with javac [debug parameters release 21] to target/classes
+#15 8.205 [INFO] Compiling 6 source files with javac [debug parameters release 21] to target/test-classes
+#15 11.54 [INFO] Tests run: 2, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.247 s -- in com.gateflow.balance.RoundRobinTest
+#15 12.09 [INFO] Tests run: 3, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.566 s -- in com.gateflow.auth.RequestAuthenticationTest
+#15 12.82 [INFO] Tests run: 1, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.727 s -- in com.gateflow.proxy.AdmissionFilterTest
+#15 16.61 [INFO] Tests run: 6, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 3.789 s -- in com.gateflow.proxy.ProxyClientTest
+#15 16.81 [INFO] Tests run: 18, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.198 s -- in com.gateflow.routing.RouteTableTest
+#15 17.16 [INFO] Tests run: 30, Failures: 0, Errors: 0, Skipped: 0
+#15 18.56 [INFO] BUILD SUCCESS
+ Container gateflow-upstream-b-1 Healthy
+ Container gateflow-upstream-a-1 Healthy
+ Container gateflow-redis-1 Healthy
+ Container gateflow-upstream-b-1 Healthy
+ Container gateflow-upstream-a-1 Healthy
+ Container gateflow-redis-1 Healthy
+ Container gateflow-upstream-a-1 Healthy
+ Container gateflow-redis-1 Healthy
+ Container gateflow-upstream-b-1 Healthy
+ Container gateflow-gateway-a-1 Healthy
+ Container gateflow-gateway-b-1 Healthy

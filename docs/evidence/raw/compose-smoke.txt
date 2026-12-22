@@ -1,0 +1,21 @@
+Verified both auth modes, strict routes, POST/query/status, header filtering, body limits, and round robin.
+Lua fixtures passed (debit, boundary, TTL, rollback, and refill cap).
+Shared Redis quota across 8080/8081: 12 admitted, 22 denied in 0.197s.
+Verified Retry-After, isolated identity, and Redis-time refill.
+Both slow upstreams returned gateway HTTP 504 in 2.016s.
+ Container gateflow-upstream-a-1 Stopping
+ Container gateflow-upstream-a-1 Stopped
+ Container gateflow-upstream-b-1 Stopping
+ Container gateflow-upstream-b-1 Stopped
+Stopped both upstreams: [504, 504, 503, 503], including open-circuit fast rejection.
+ Container gateflow-upstream-a-1 Starting
+ Container gateflow-upstream-b-1 Starting
+ Container gateflow-upstream-a-1 Started
+ Container gateflow-upstream-b-1 Started
+ Container gateflow-redis-1 Stopping
+ Container gateflow-redis-1 Stopped
+ Container gateflow-redis-1 Starting
+ Container gateflow-redis-1 Started
+Verified upstream recovery, Redis outage on both replicas, readiness, and recovery.
+Verified Prometheus-format request and upstream metrics on both management listeners.
+GateFlow smoke passed.
