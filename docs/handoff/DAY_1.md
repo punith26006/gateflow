@@ -1,46 +1,129 @@
-# GateFlow Day 1 handoff
+# GateFlow Day 1 execution report
 
-## Acceptance
+December 22, 2026, IST. The final schedule brings gateway, quota, resilience, observability, control-plane and portfolio implementation into Day 1. All 29 application and infrastructure items are verified locally. See the [41-item inventory](../../STATUS.md) for acceptance criteria, source files, evidence and limits for every item.
 
-Day 1 is complete. Two healthy Java 21 gateway replicas proxy to two mock upstreams, verify API keys and JWTs, and use Redis as a single quota authority. The concurrent split burst admitted 12 requests and returned 22 quota rejections across the two replicas. The smoke suite verified upstream failure, circuit recovery and fail-closed Redis behavior.
+## Completion
 
-## Run and evidence
+| Category | Verified | Evidence |
+| --- | ---: | --- |
+| Core gateway | 7/7 | Java 21 WebFlux, bounded forwarding, route snapshots, API keys, JWT and input/header controls |
+| Distributed rate limiting | 6/6 | Redis Lua token bucket and sliding window, one two-replica budget, identity separation and fail-closed recovery |
+| Traffic management and resilience | 7/7 | Round robin, least connections, direct probes, circuit state, deadlines, safe read failover and bounded retry |
+| Performance and observability | 6/6 | Local cache, Prometheus, Grafana, Compose and repeatable k6 comparisons |
+| Advanced | 3/3 | Live route revisions, reactive PostgreSQL control plane and browser-tested dashboard |
+| Testing and delivery | 10/12 | JUnit, Redis Testcontainers, concurrency, defensive security, failure tests, diagrams, docs, interview, resume and demo |
+
+**39/41 verified.** The GitHub Actions workflow is implemented. It passed Actionlint and its build and test commands passed locally. GitHub runner execution remains unverified. Public repository publication awaits explicit approval, the destination GitHub owner and repository name, and a license decision. The local branch is `main`. Additional spending was ₹0.
+
+Day 1 verifies the functional security contract for the local deployment. The broader independent audit still has limits documented in the [security review](../security.md), including HTTP parser coverage and runtime image advisory coverage.
+
+## Actual tests and live outcomes
+
+| Check | Result |
+| --- | --- |
+| Maven Wrapper clean verification with the Redis integration profile | 44 JVM and 2 Redis Testcontainers tests passed. Zero failures, errors or skips. [Maven output](../evidence/raw/day1-closeout-maven.txt) |
+| Java 21 production image and dashboard build | Clean archive build passed. The Java image ran the 44 JVM tests and the TypeScript/Vite dashboard built from its lockfile. |
+| Browser | 2 Chromium cases passed in 9.1 seconds, including authentication, route CRUD, validation, mobile layout and live metrics. |
+| Isolated Compose | `./demo/audit.ps1 -RunId day1final` exited 0 after all nine services became healthy, all three live suites and the browser suite passed, and the isolated stack stopped. |
+| Workflow | Actionlint 1.7.12 passed. Hosted execution requires an approved GitHub repository. |
+
+The counted JVM, Redis and browser suites total **48 passing tests**. The live scripts covered **15 failure and recovery scenarios**. In the fresh two-gateway burst, Redis admitted **12** requests and rejected **22** with HTTP 429 in **0.177 seconds**. Client cancellation released its upstream attempt, and a slow POST produced one upstream attempt and HTTP 504. See the [Day 1 Compose output](../evidence/raw/day1-closeout-compose.txt), [release evidence](../evidence/FINAL.md) and [failure matrix](../failure-scenarios.md).
+
+## Benchmarks
+
+The policy matrix ran 18 k6 trials at 10 VUs, three per case. Each used 10 seconds of warm-up and 30 seconds of measured traffic. The table shows median successful RPS and median p95 across each case's three trials. Cumulative traffic was **560,142 requests**, with zero measured errors or HTTP 429 responses. The quota test is separate and deliberately reaches the limit.
+
+| Case | Successful RPS | p95 |
+| --- | ---: | ---: |
+| Direct upstream | 187.37 | 59.94 ms |
+| Single gateway | 342.47 | 59.88 ms |
+| Dual gateway, token bucket and round robin | 627.27 | 57.21 ms |
+| Dual gateway, sliding window and round robin | 649.33 | 56.84 ms |
+| Dual gateway, token bucket and least connections | 382.63 | 57.06 ms |
+| Dual gateway, token bucket and hot-key cache | 3,936.27 | 4.70 ms |
+
+Earlier 100-VU tests observed **79.41% errors** through one gateway and **6.50%** through two. The cache result reflects a repeated, deliberately hot GET on a single local host. See the [benchmark report](../benchmark-results.md) for raw JSON and CSV, CPU and memory samples, methodology and environment.
+
+## Defects fixed
+
+- Cache entries now key on headers actually forwarded and the current route revision. An origin freshness directive is usable only if the response policy retains it.
+- Admission rejections now contribute a bounded overload metric. Independent direct upstream probes distinguish service reachability from request-driven breaker state.
+- The isolated fault helper uses its own images, ports, network, credentials and PostgreSQL volume. Bounded DNS caching helps reconnect to restarted services. An initial probe-transition check failed under concurrent benchmark load and passed in a later isolated run.
+- The two transitive SCRAM artifacts now resolve to fixed version 3.3. The repeated Maven advisory query returned zero matches across the 129 inspected runtime coordinates, and PostgreSQL connectivity and recovery passed.
+
+The [audit findings](../audit-findings.md) contain source anchors, severity and verification. The earlier [foundation execution log](../evidence/2026-12-22.md) preserves its original test totals and failures.
+
+## Repository structure
+
+| Path | Purpose |
+| --- | --- |
+| `src/main/java/com/gateflow/` | Gateway pipeline, authentication, quotas, balancing, resilience, metrics and PostgreSQL control API |
+| `src/main/resources/` | Validated startup configuration and Redis Lua scripts |
+| `src/test/`, `src/redis-it/` | JVM and real Redis tests |
+| `dashboard/` | React, TypeScript and Tailwind console, nginx configuration and Playwright cases |
+| `compose.yaml`, `Dockerfile`, `infra/` | Local services, runtime image, PostgreSQL schema and monitoring provisioning |
+| `demo/` | Mock upstreams, local lifecycle, smoke, control and fault suites |
+| `benchmarks/` | k6 runner, benchmark configuration and raw measurements |
+| `docs/`, `STATUS.md` | Architecture, API, handoffs, evidence, study guides and feature inventory |
+| `.github/workflows/ci.yml` | Fast verification and manually triggered Compose integration workflow |
+
+## Start and verify
+
+Open Docker Desktop with Linux containers. Run these PowerShell commands from the repository root. The first command builds the app and starts the nine local services. The other commands verify Compose configuration and the public route. The dashboard uses the generated administrator token stored under ignored `.local/`.
 
 ```powershell
-.\mvnw.cmd -B -ntp clean verify
-.\mvnw.cmd -B -ntp -Predis-it clean verify
 python demo/manage.py up
-python demo/manage.py smoke --faults
+docker compose --env-file .local/demo.env config --quiet
+Invoke-RestMethod 'http://127.0.0.1:8080/api/catalog'
+Invoke-RestMethod 'http://127.0.0.1:9091/actuator/health/readiness'
 ```
 
-Thirty standard tests and two Redis integration tests passed. The Java 21 image build, Compose configuration, localhost health and Prometheus-format scrape checks passed. See [the execution record](../evidence/2026-12-22.md) for commands, observed totals, the initial failure and the recovery. Throughput benchmarks and the hosted CI run remain pending.
-
-## Files
-
-| Area | Files |
+| Service | Local addresses |
 | --- | --- |
-| Local setup | `pom.xml`, `mvnw`, `mvnw.cmd`, `.mvn/`, `Dockerfile`, `compose.yaml`, `demo/` |
-| Request flow | `GatewayConfig.java`, `RouteTable.java`, `GatewayHandler.java`, `RequestAuthentication.java`, `ProxyHeaders.java` |
-| Quota and resilience | `RedisTokenBucket.java`, `token-bucket.lua`, `RoundRobin.java`, `Upstream.java`, `ProxyClient.java` |
-| Verification | `src/test/`, `src/redis-it/`, `.github/workflows/ci.yml`, `docs/evidence/` |
-| Developer references | `README.md`, `STATUS.md`, `docs/implementation.md`, `docs/architecture.md`, `docs/ADRs/` |
+| Gateways | [8080](http://127.0.0.1:8080/api/catalog) and [8081](http://127.0.0.1:8081/api/catalog) |
+| Readiness | [9091](http://127.0.0.1:9091/actuator/health/readiness) and [9092](http://127.0.0.1:9092/actuator/health/readiness) |
+| Administration dashboard | [3001](http://127.0.0.1:3001) |
+| Metrics and dashboards | [Prometheus 9090](http://127.0.0.1:9090) and [Grafana 3000](http://127.0.0.1:3000/d/gateflow) |
 
-## Local implementation commits
+Use `python demo/manage.py down` to stop the demo while retaining PostgreSQL data. To run the outage scenarios against a separate stack, install the local Chromium browser as described in [deployment](../deployment.md) and use a fresh run ID.
 
-- `423b16e` — Scaffold Java 21 reactive gateway.
-- `a10c85a` — Add authenticated proxy and distributed quota.
-- `7ca96e8` — Verify the two-replica Compose demo and fault recovery.
+```powershell
+.\mvnw.cmd -B -ntp -Predis-it clean verify
+.\demo\audit.ps1 -RunId review01
+```
 
-## Day 2 checkpoint on December 23
+The [demo guide](../demo.md) includes the actual 66-second recording and a five-minute walkthrough. The [learning guide](../learning/README.md), [source walkthrough](../learning/SOURCE_CODE_WALKTHROUGH.md), [50 interview Q&As](../interview.md) and [resume draft](../resume.md) are available offline.
 
-Start with the clean verification commands above. Finish Prometheus and Grafana provisioning and verify a real scrape. Run the direct-upstream, single-gateway, and dual-gateway benchmarks using a separate quota configuration. Save raw measurements and report the sample count, HTTP errors and percentiles. Complete the demo recording and portfolio documentation after checking the evidence. Keep optional caching, least connections, sliding windows, and dynamic route updates behind the P0 evidence gate.
+## Local commits
 
-The demo uses a single ephemeral Redis primary, and restarting it resets quotas. Packet loss or a timeout after a Redis write can consume a token without a response. Breaker health is local and passive. The buffered proxy is suited to bounded HTTP/1.1 payloads.
+| Commit | Delivery |
+| --- | --- |
+| `423b16e` | Java 21 WebFlux scaffold and Maven Wrapper |
+| `a10c85a` | Authenticated proxy, distributed quota and traffic policies |
+| `7ca96e8` | Two-replica Compose smoke and fault verification |
+| `beff9e6` | Original foundation evidence |
+| `f07139a` | Prometheus, Grafana and k6 baseline |
+| `e173757` | Persistent live routes and administration dashboard |
+| `0e400f6` | Release verification and original benchmark report |
+| `6db9198` | Policy hardening and audit isolation |
+| `bafc367` | Learning guide, interview preparation and resume |
+| `c4a4748` | Release evidence and policy benchmark matrix |
+| `dee5cf5` | Two-replica authorization and management exposure regressions |
 
-## Interview questions
+Find the report commit with `git log -1 -- docs/handoff/DAY_1.md`.
 
-1. **Why do both replicas share one bucket?** They build the same Redis key from a stable namespace, route label, and verified identity. Redis applies each debit atomically.
-2. **How does the bucket refill?** The script measures elapsed milliseconds using Redis time. It adds integer milli-tokens up to capacity and expires the key only when the bucket would refill.
-3. **How does GateFlow choose the upstream URL?** It matches the longest route prefix at a slash boundary, chooses a configured origin, and appends the validated raw path and query.
-4. **What prevents a POST from being replayed?** Reactor Netty's automatic retries are disabled. The application retry budget allows an alternate only for a bodyless GET or HEAD.
-5. **How does Redis failure affect the system?** Requests that require a quota return 503, readiness goes down, and liveness stays up so the gateway can recover as Redis becomes available.
+## December 23 independent audit and study
+
+- Repeat clean-build and fault verification from a fresh checkout. Investigate any timing variance in health, cancellation or quotas.
+- Review defensive controls, dependency and runtime image inventory, and evidence for coverage limits. Keep the local HTTP and one-host scope visible in release materials.
+- Recheck benchmark variability and overload behavior with recorded simultaneous resource samples before interpreting high-load results.
+- Refine documentation and demo presentation against the measured results. Work through the [two-hour walkthrough and study plan](../learning/STUDY_PLAN.md).
+- If publication is approved, confirm the destination and license, then use the GitHub runner result to close hosted CI verification. No application feature implementation is scheduled for December 23.
+
+### Five interview checkpoints
+
+1. **Why do both gateways share one bucket?** Both build the Redis key from the same namespace, route and verified identity, and Redis serializes each Lua debit.
+2. **Why can a warm replica serve during a database outage?** It already has a validated immutable snapshot. A cold replica has no persisted snapshot to serve.
+3. **What prevents a slow POST from being replayed?** Reactor Netty transport auto-retry is off. The application permits one alternate attempt only for eligible bodyless GET or HEAD requests.
+4. **How can a probe and breaker disagree?** A probe checks direct reachability on a configured path. A breaker captures outcomes from actual proxied traffic.
+5. **What does cached p95 measure here?** The p95 is the median of three measured trial percentiles for one repeatedly requested cacheable representation on the local fixture.

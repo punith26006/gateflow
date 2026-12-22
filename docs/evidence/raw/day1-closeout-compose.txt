@@ -1,0 +1,51 @@
+December 22, 2026 IST. Run: .\demo\audit.ps1 -RunId day1final
+Exit: 0
+
+startup.log
+Container gateflow-audit-day1final-dashboard-1 Healthy
+Container gateflow-audit-day1final-gateway-a-1 Healthy
+Container gateflow-audit-day1final-gateway-b-1 Healthy
+Container gateflow-audit-day1final-grafana-1 Healthy
+Container gateflow-audit-day1final-postgres-1 Healthy
+Container gateflow-audit-day1final-prometheus-1 Healthy
+Container gateflow-audit-day1final-redis-1 Healthy
+Container gateflow-audit-day1final-upstream-a-1 Healthy
+Container gateflow-audit-day1final-upstream-b-1 Healthy
+
+smoke.log
+Management health omitted details, environment/configuration endpoints were disabled, and metrics stayed off proxy ports.
+Verified both auth modes, strict routes, POST/query/status, header filtering, body limits, and round robin.
+Lua fixtures passed (debit, boundary, TTL, rollback, and refill cap).
+Shared Redis quota across 18080/18081: 12 admitted, 22 denied in 0.177s.
+Verified Retry-After, isolated identity, and Redis-time refill.
+Both slow upstreams returned gateway HTTP 504 in 2.016s.
+Stopped both upstreams: [504, 504, 503, 503], including open-circuit fast rejection.
+Verified upstream recovery, Redis outage on both replicas, readiness, and recovery.
+Verified Prometheus-format request and upstream metrics on both management listeners.
+Prometheus scraped both gateways and returned request counts. Grafana reached Prometheus and loaded four panels.
+GateFlow smoke passed.
+
+control.log
+Both replicas separated client and administrator credentials; rejected writes left the revision unchanged.
+Sliding-window fixtures passed (same timestamp, boundary, cap, TTL, and clock rollback).
+Sliding window admitted exactly 3 of 10 across both gateways. Cache hit, query/Vary isolation, credential exclusions, and origin TTL verified.
+Verified authenticated CRUD, validation before activation, PostgreSQL failure and persistence, concurrent revisions, and replica convergence.
+
+distributed.log
+upstream-a: traffic continued through upstream-b on both replicas, probes showed down then up.
+upstream-b: traffic continued through upstream-a on both replicas, probes showed down then up.
+Gateway A stopped and restarted. Gateway B served traffic, and A reloaded the persisted revision.
+A committed route edit activated on both replicas during live traffic. Observed statuses were 200 and 404.
+Closing a live client socket released the upstream attempt, recorded cancellation, and left the gateway usable.
+A valid POST received 504 from the deliberately slow fixture and added exactly one upstream timeout.
+
+browser.log
+Running 2 tests using 1 worker
+ok 1 tests\routes.spec.ts:11:1 › administrator edits live routes and sees operational data (6.3s)
+ok 2 tests\routes.spec.ts:97:1 › mobile console shows sign-in errors and keeps the viewport usable (914ms)
+2 passed (9.1s)
+
+stop.log
+Network gateflow-audit-day1final_edge Removed
+Network gateflow-audit-day1final_backend Removed
+Network gateflow-audit-day1final_control-db Removed

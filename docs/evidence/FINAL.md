@@ -44,4 +44,4 @@ The public npm and OSV results are point-in-time advisory checks. No comprehensi
 
 ## Publication
 
-The audit inventory is **38 verified**, **1 implemented but unverified** (hosted CI), **1 partial** (defensive security verification scope), and **1 deferred** (publication). Local commits and startup evidence are ready for review. GitHub-hosted workflow evidence, repository visibility and the license remain separate owner decisions.
+At this audit checkpoint the inventory recorded **38 verified**, **1 implemented but unverified** (hosted CI), **1 partial** (defensive security verification scope), and **1 deferred** (publication). The [Day 1 closeout](../handoff/DAY_1.md) records the later functional security regressions and the current count. The broader security review limits above still apply. GitHub-hosted workflow evidence, the repository destination and the license remain pending.

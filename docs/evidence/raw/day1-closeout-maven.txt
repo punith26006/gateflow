@@ -1,0 +1,11 @@
+December 22, 2026 IST. Maven Wrapper verification.
+MAVEN_USER_HOME=.local/wrapper-cache
+JAVA_TOOL_OPTIONS=-XX:ActiveProcessorCount=4
+.\mvnw.cmd -B -ntp "-Dmaven.repo.local=.local/m2" -Predis-it clean verify
+Exit: 0
+
+[INFO] Compiling 21 source files with javac [debug parameters release 21] to target\classes
+[INFO] Tests run: 44, Failures: 0, Errors: 0, Skipped: 0
+[INFO] Tests run: 2, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 9.430 s -- in com.gateflow.ratelimit.RedisTokenBucketIT
+[INFO] Tests run: 2, Failures: 0, Errors: 0, Skipped: 0
+[INFO] BUILD SUCCESS
