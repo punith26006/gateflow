@@ -11,23 +11,25 @@ December 22, 2026, IST. The final schedule brings gateway, quota, resilience, ob
 | Traffic management and resilience | 7/7 | Round robin, least connections, direct probes, circuit state, deadlines, safe read failover and bounded retry |
 | Performance and observability | 6/6 | Local cache, Prometheus, Grafana, Compose and repeatable k6 comparisons |
 | Advanced | 3/3 | Live route revisions, reactive PostgreSQL control plane and browser-tested dashboard |
-| Testing and delivery | 10/12 | JUnit, Redis Testcontainers, concurrency, defensive security, failure tests, diagrams, docs, interview, resume and demo |
+| Testing and delivery | 12/12 | JUnit, Redis Testcontainers, concurrency, defensive security, failure tests, hosted CI, diagrams, docs, interview, resume, demo and public publication |
 
-**39/41 verified.** The GitHub Actions workflow is implemented. It passed Actionlint and its build and test commands passed locally. GitHub runner execution remains unverified. Public publication, the destination, and the MIT license were approved. Hosted CI and remote visibility are awaiting verification. The local branch is `main`. Additional spending was ₹0.
+**41/41 verified.** The [public repository](https://github.com/punith26006/gateflow) is available under the [MIT License](../../LICENSE). The [hosted push run](https://github.com/punith26006/gateflow/actions/runs/51037966919) passed and the [manual hosted run](https://github.com/punith26006/gateflow/actions/runs/51037971450) completed with both jobs successful. Additional spending was ₹0.
 
 Day 1 verifies the functional security contract for the local deployment. The broader independent audit still has limits documented in the [security review](../security.md), including HTTP parser coverage and runtime image advisory coverage.
 
 ## Public release review
 
-The owner approved the public release with the MIT license. The release candidate preserves the twelve original commit trees and uses the approved GitHub no-reply identity. The original local repository retains its original commits. Until remote visibility and hosted CI are verified, the count remains **39/41**.
+The public branch preserves the twelve Day 1 commits' tree contents, messages, dates and topology with approved no-reply metadata. The original local commits remain in the local repository. An anonymous clone verified the public branch and passed the privacy and credential scan for all 13 commits present at initial publication.
 
 | Check | Result |
 | --- | --- |
-| Git history | The pre-review baseline `a3d114e` had 12 reachable commits and 322 distinct file blobs. The scan found no known generated credentials, common secret-token patterns, sensitive filenames, or private home and workspace paths in file contents. All 12 commits contain a personal email in author or committer metadata. A future public copy requires approved no-reply metadata while preserving the original local history. |
+| Git history | The pre-review baseline `a3d114e` had 12 reachable commits and 322 distinct file blobs. The scan found no known generated credentials, common secret-token patterns, sensitive filenames, or private home and workspace paths in file contents. All 12 commits contain a personal email in author or committer metadata. The original identity metadata was excluded from the public branch. |
 | Environment exclusions | `git check-ignore` confirmed that `.env`, `.env.local`, `.env.production`, generated credentials, and build and browser output are ignored. The tracked `.env.example` leaves all five credential values blank. |
 | Portfolio presentation | README startup and documentation links were checked. All ten architecture and data diagrams rendered in Chromium. Reported metrics were recomputed from the 18 policy rows and 27 historical rows, including the 100-VU error rates. Both demo recordings and all three screenshots were inspected. The recordings show the local dashboard with masked sign-in, and their metadata contains no location or author field. |
-| License and bundled assets | The original GateFlow code and documentation use the approved [MIT license](../../LICENSE). The bundled Maven Wrapper scripts match Apache's checksummed 3.3.4 release templates after version substitution. Their [Apache 2.0 license](../../third-party/maven-wrapper/LICENSE) and [upstream notice](../../third-party/maven-wrapper/NOTICE) are included. The screenshots and silent recordings were made from the local demo. No third-party media is bundled with them. |
-| Hosted CI | Actionlint 1.7.12 passed again, and GitHub CLI authentication was available. Hosted success requires the actual run URL and job conclusions after approved publication. |
+| License and bundled assets | The approved MIT license covers GateFlow’s original code and documentation. The bundled Maven Wrapper scripts match Apache's checksummed 3.3.4 release templates after version substitution. Their [Apache 2.0 license](../../third-party/maven-wrapper/LICENSE) and [upstream notice](../../third-party/maven-wrapper/NOTICE) are included. The screenshots and silent recordings were made from the local demo. No third-party media is bundled with them. |
+| Hosted CI | The [initial manual run](https://github.com/punith26006/gateflow/actions/runs/51037194397) exposed a cold Docker build failure. The pinned build image lacked `unzip`, so Maven Wrapper downloaded its tarball fallback while the configured digest covered the ZIP. Adding `unzip` to the build stage preserved digest verification. The corrected commit `90352e7` passed the [hosted push run](https://github.com/punith26006/gateflow/actions/runs/51037966919) and [manual hosted run](https://github.com/punith26006/gateflow/actions/runs/51037971450). Both [`verify`](https://github.com/punith26006/gateflow/actions/runs/51037971450/job/157578564428) and [`compose`](https://github.com/punith26006/gateflow/actions/runs/51037971450/job/157578564077) succeeded on standard GitHub-hosted Linux runners. |
+
+On the corrected hosted run, 44 JVM tests, two Redis Testcontainers tests, and two Chromium tests passed. The hosted two-gateway burst admitted 12 and rejected 22 in 0.155 seconds. The frontend build succeeded. The integration job passed the Redis Testcontainers profile, the Compose smoke, control-plane and distributed fault suites, Chromium end-to-end tests, and Compose teardown. GitHub emitted non-blocking deprecation annotations for the workflow’s Node.js 20 action versions.
 
 ## Actual tests and live outcomes
 
@@ -37,7 +39,7 @@ The owner approved the public release with the MIT license. The release candidat
 | Java 21 production image and dashboard build | Clean archive build passed. The Java image ran the 44 JVM tests and the TypeScript/Vite dashboard built from its lockfile. |
 | Browser | 2 Chromium cases passed in 9.1 seconds, including authentication, route CRUD, validation, mobile layout and live metrics. |
 | Isolated Compose | `./demo/audit.ps1 -RunId day1final` exited 0 after all nine services became healthy, all three live suites and the browser suite passed, and the isolated stack stopped. |
-| Workflow | Actionlint 1.7.12 passed. Hosted execution requires an approved GitHub repository. |
+| Workflow | Actionlint 1.7.12 passed locally. The [manual hosted run](https://github.com/punith26006/gateflow/actions/runs/51037971450) verified both GitHub-hosted jobs. |
 
 The counted JVM, Redis and browser suites total **48 passing tests**. The live scripts covered **15 failure and recovery scenarios**. In the fresh two-gateway burst, Redis admitted **12** requests and rejected **22** with HTTP 429 in **0.177 seconds**. Client cancellation released its upstream attempt, and a slow POST produced one upstream attempt and HTTP 504. See the [Day 1 Compose output](../evidence/raw/day1-closeout-compose.txt), [release evidence](../evidence/FINAL.md) and [failure matrix](../failure-scenarios.md).
 
@@ -130,7 +132,7 @@ Find the report commit with `git log -1 -- docs/handoff/DAY_1.md`.
 - Review defensive controls, dependency and runtime image inventory, and evidence for coverage limits. Keep the local HTTP and one-host scope visible in release materials.
 - Recheck benchmark variability and overload behavior with recorded simultaneous resource samples before interpreting high-load results.
 - Refine documentation and demo presentation against the measured results. Work through the [two-hour walkthrough and study plan](../learning/STUDY_PLAN.md).
-- If publication is approved, confirm the destination and license, then use the GitHub runner result to close hosted CI verification. No application feature implementation is scheduled for December 23.
+- Review the recorded hosted CI results alongside the independent audit. No application feature implementation is scheduled for December 23.
 
 ### Five interview checkpoints
 
