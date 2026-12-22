@@ -117,6 +117,11 @@ def await_status(port, path, wanted):
 def smoke(settings, faults):
     for management in MANAGEMENT:
         await_status(management, "/actuator/health/readiness", 200)
+        _, body = expect(request(management, "/actuator/health"), 200, "management health")
+        health = json.loads(body)
+        assert health["status"] == "UP" and not {"components", "details"}.intersection(health)
+        expect(request(management, "/actuator/env"), 404, "environment endpoint disabled")
+        expect(request(management, "/actuator/configprops"), 404, "configuration endpoint disabled")
     first, second = PORTS
     for port in PORTS:
         expect(request(port, "/actuator/prometheus"), 404, "management listener isolation")
@@ -124,6 +129,7 @@ def smoke(settings, faults):
         expect(request(port, "/api/orders", headers={"X-Api-Key": "a" * 43}), 401, "invalid key")
         expect(request(port, "/api/orders", headers={"Authorization": "Bearer malformed"}), 401, "malformed JWT")
         expect(request(port, "/api/orders-invalid"), 404, "prefix boundary")
+    print("Management health omitted details, environment/configuration endpoints were disabled, and metrics stayed off proxy ports.")
     check_auth_proxy(settings, first, second)
     script = (ROOT / "src/main/resources/lua/token-bucket.lua").read_text(encoding="utf-8")
     fixture = (ROOT / "demo/test_token_bucket.lua").read_text(encoding="utf-8")

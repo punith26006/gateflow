@@ -6,7 +6,7 @@ import secrets
 import sys
 import time
 
-from manage import MANAGEMENT, PORTS, ROOT, await_status, compose, credentials, expect, request
+from manage import MANAGEMENT, PORTS, ROOT, await_status, compose, credentials, expect, jwt, request
 
 
 def document(outcome, status, label):
@@ -75,6 +75,7 @@ class ControlChecks:
                    401, "incorrect administrator token")
         route = self.draft()
         original_headers, original = self.snapshot()
+        self.verify_credential_boundaries(route, original_headers["etag"])
         expect(self.call(first, "routes", "POST", route), 428, "precondition required")
         for invalid in (route | {"upstreams": ["http://example.invalid:80"]},
                         route | {"prefix": "/control/routes"},
@@ -101,6 +102,25 @@ class ControlChecks:
         self.traffic(route["prefix"], 404)
         print("Verified authenticated CRUD, validation before activation, PostgreSQL failure and persistence, "
               "concurrent revisions, and replica convergence.")
+
+    def verify_credential_boundaries(self, route, tag):
+        settings = credentials()
+        api_key = {"X-API-Key": settings["api_key"]}
+        access_token = {"Authorization": jwt(settings, self.fixture)}
+        for port in PORTS:
+            expect(request(port, "/api/orders", headers=api_key), 200, "data-plane API key")
+            expect(request(port, "/api/orders", headers=access_token), 200, "data-plane JWT")
+            expect(request(port, "/api/orders", headers=self.headers), 401, "admin token is not client auth")
+            for client_headers in (api_key, access_token):
+                headers, _ = expect(request(port, "/control/routes", headers=client_headers), 401,
+                                    "client credentials cannot read control routes")
+                assert headers.get("www-authenticate") == "Bearer"
+                assert headers.get("cache-control") == "no-store"
+                expect(request(port, "/control/routes", method="POST", body=json.dumps(route).encode(),
+                               headers=client_headers | {"Content-Type": "application/json", "If-Match": tag}),
+                       401, "client credentials cannot write control routes")
+        assert self.snapshot()[0]["etag"] == tag
+        print("Both replicas separated client and administrator credentials; rejected writes left the revision unchanged.")
 
     def conflict(self, route):
         tag = self.snapshot()[0]["etag"]
