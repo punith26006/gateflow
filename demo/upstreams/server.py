@@ -45,6 +45,15 @@ class EchoHandler(BaseHTTPRequestHandler):
         self.send_header("Content-Type", "application/json")
         self.send_header("Content-Length", str(len(data)))
         self.send_header("X-Demo-Upstream", upstream)
+        if "/cached/" in target.path:
+            self.send_header("Cache-Control", "public, max-age=1")
+            self.send_header("Vary", "Accept-Language")
+        if target.path.endswith("/private"):
+            self.send_header("Cache-Control", "private, no-store")
+        if target.path.endswith("/cookie"):
+            self.send_header("Set-Cookie", "fixture=not-forwarded")
+        if target.path.endswith("/unknown-vary"):
+            self.send_header("Vary", "X-Demo-Client")
         self.send_header("Connection", "X-Demo-Response-Hop")
         self.send_header("X-Demo-Response-Hop", "remove")
         self.end_headers()

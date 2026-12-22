@@ -87,7 +87,7 @@ class RedisTokenBucketIT {
         var small = new Route("small", orders.prefix(), orders.auth(), orders.methods(), orders.upstreams(),
                 new Quota(1, 1));
         String identity = "ttl-" + UUID.randomUUID();
-        String key = "gateflow:unit:bucket:v1:small:"
+        String key = "gateflow:unit:quota:v2:small:TOKEN_BUCKET:1:1:"
                 + Base64.getUrlEncoder().withoutPadding().encodeToString(identity.getBytes(UTF_8));
         assertThat(first.acquire(small, identity).block(WAIT).allowed()).isTrue();
         assertThat(second.acquire(small, identity).block(WAIT).allowed()).isFalse();

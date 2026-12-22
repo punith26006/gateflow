@@ -6,15 +6,22 @@ x-gateway: &gateway
   depends_on:
     redis:
       condition: service_healthy
+    postgres:
+      condition: service_healthy
     upstream-a:
       condition: service_healthy
     upstream-b:
       condition: service_healthy
   environment:
+    SPRING_PROFILES_ACTIVE: control
     GATEFLOW_BIND: 0.0.0.0
     GATEFLOW_MANAGEMENT_BIND: 0.0.0.0
     GATEFLOW_API_KEY_SHA256: ${GATEFLOW_API_KEY_SHA256:?Generate local demo credentials}
     GATEFLOW_JWT_SECRET_BASE64: ${GATEFLOW_JWT_SECRET_BASE64:?Generate local demo credentials}
+    GATEFLOW_ADMIN_SHA256: ${GATEFLOW_ADMIN_SHA256:?Generate local demo credentials}
+    GATEFLOW_DB_URL: r2dbc:postgresql://postgres:5432/gateflow
+    GATEFLOW_DB_PASSWORD: ${GATEFLOW_DB_PASSWORD:?Generate local demo credentials}
+    GATEFLOW_PROMETHEUS_URL: http://prometheus:9090
     REDIS_HOST: redis
     UPSTREAM_A: http://upstream-a:8000
     UPSTREAM_B: http://upstream-b:8000
@@ -31,7 +38,7 @@ x-gateway: &gateway
   cap_drop: [ALL]
   mem_limit: 512m
   pids_limit: 128
-  networks: [edge, backend]
+  networks: [edge, backend, control-db]
 
 x-upstream: &upstream
   image: python:3.13-alpine@sha256:2dafa4c95926379dcc636436837cce19e084c7c42cf65f141e011529febca06e
@@ -52,6 +59,26 @@ x-upstream: &upstream
   networks: [backend]
 
 services:
+  postgres:
+    image: postgres:17-alpine@sha256:84962f84a57fd2e6333de040999ad81cb6497e10bbf428579955fec06c5db325
+    environment:
+      POSTGRES_DB: gateflow
+      POSTGRES_USER: gateflow
+      POSTGRES_PASSWORD: ${GATEFLOW_DB_PASSWORD:?Generate local demo credentials}
+    volumes:
+      - routes:/var/lib/postgresql/data
+      - ./infra/postgres/001-control.sql:/docker-entrypoint-initdb.d/001-control.sql:ro
+    healthcheck:
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "gateflow", "-d", "gateflow"]
+      interval: 3s
+      timeout: 2s
+      retries: 15
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 256m
+    pids_limit: 64
+    networks:
+      control-db:
+        ipv4_address: ${GATEFLOW_DB_ADDRESS:-10.77.36.10}
   redis:
     image: redis:7.4-alpine@sha256:7f7d30b7fdd09467bac58198a1f166dd69789d348d4fe859cccb20e0cf287fbe
     command: ["redis-server", "--save", "", "--appendonly", "no", "--maxmemory", "64mb", "--maxmemory-policy", "noeviction"]
@@ -87,8 +114,69 @@ services:
     ports:
       - "127.0.0.1:${GATEFLOW_B_PORT:-8081}:8080"
       - "127.0.0.1:${GATEFLOW_B_MGMT:-9092}:9091"
+  prometheus:
+    image: prom/prometheus:v3.11.1@sha256:759ea6db49103737f2a6f420b0d1632062d8ad99dec086c76db605fd0bf23e15
+    command: ["--config.file=/etc/prometheus/prometheus.yml", "--storage.tsdb.path=/prometheus", "--storage.tsdb.retention.time=1d", "--storage.tsdb.retention.size=128MB"]
+    entrypoint: ["/bin/prometheus"]
+    volumes:
+      - ./infra/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+    tmpfs: ["/prometheus:uid=65534,gid=65534,mode=0750"]
+    ports: ["127.0.0.1:${GATEFLOW_PROMETHEUS_PORT:-9090}:9090"]
+    read_only: true
+    security_opt: ["no-new-privileges:true"]
+    cap_drop: [ALL]
+    mem_limit: 384m
+    networks: [edge, backend]
+  grafana:
+    image: grafana/grafana:13.0.1@sha256:0f86bada30d65ef9d0183b90c1e2682ac92d53d95da8bed322b984ea78a4a73a
+    depends_on: [prometheus]
+    environment:
+      GF_SECURITY_ADMIN_PASSWORD: ${GATEFLOW_GRAFANA_PASSWORD:?Generate local demo credentials}
+      GF_AUTH_ANONYMOUS_ENABLED: "true"
+      GF_AUTH_ANONYMOUS_ORG_ROLE: Viewer
+      GF_USERS_ALLOW_SIGN_UP: "false"
+      GF_ANALYTICS_REPORTING_ENABLED: "false"
+      GF_ANALYTICS_CHECK_FOR_UPDATES: "false"
+      GF_ANALYTICS_CHECK_FOR_PLUGIN_UPDATES: "false"
+    volumes:
+      - ./infra/grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./infra/grafana/dashboards:/var/lib/gateflow-dashboards:ro
+    tmpfs: ["/var/lib/grafana:uid=472,gid=0,mode=0750", "/tmp"]
+    ports: ["127.0.0.1:${GATEFLOW_GRAFANA_PORT:-3000}:3000"]
+    security_opt: ["no-new-privileges:true"]
+    cap_drop: [ALL]
+    mem_limit: 384m
+    networks: [edge, backend]
+  dashboard:
+    image: gateflow-dashboard-local:0.1.0
+    build:
+      context: .
+      dockerfile: dashboard/Dockerfile
+    depends_on:
+      gateway-a:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:8080/health"]
+      interval: 3s
+      timeout: 2s
+      retries: 15
+    ports: ["127.0.0.1:${GATEFLOW_DASHBOARD_PORT:-3001}:8080"]
+    read_only: true
+    tmpfs: ["/tmp:uid=101,gid=101"]
+    security_opt: ["no-new-privileges:true"]
+    cap_drop: [ALL]
+    mem_limit: 64m
+    networks: [edge, backend]
 
 networks:
   edge: {}
   backend:
     internal: true
+  control-db:
+    internal: true
+    ipam:
+      config:
+        - subnet: ${GATEFLOW_DB_SUBNET:-10.77.36.0/24}
+
+volumes:
+  routes:

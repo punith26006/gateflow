@@ -1,0 +1,86 @@
+import { expect, test } from '@playwright/test'
+import { randomBytes } from 'node:crypto'
+import { readFileSync } from 'node:fs'
+import { resolve } from 'node:path'
+
+test('administrator edits live routes and sees operational data', async ({ page, request }) => {
+  const credentials = JSON.parse(readFileSync(resolve('../.local/demo-credentials.json'), 'utf-8')) as { admin_token: string }
+  const id = `ui-${randomBytes(5).toString('hex')}`
+  const initial = `/${id}`
+  const edited = `${initial}-edited`
+  const gateways = [process.env.GATEFLOW_A_PORT ?? '8080', process.env.GATEFLOW_B_PORT ?? '8081']
+  const pacing = process.env.GATEFLOW_VIDEO === '1'
+  const pause = (milliseconds: number) => pacing ? page.waitForTimeout(milliseconds) : Promise.resolve()
+
+  async function replicaStatuses(path: string, status: number) {
+    await expect.poll(async () => Promise.all(gateways.map(async port =>
+      (await request.get(`http://127.0.0.1:${port}${path}`)).status()))).toEqual([status, status])
+  }
+
+  await page.goto('/')
+  await expect(page.getByRole('heading', { name: 'Sign in to administration' })).toBeVisible()
+  await page.getByLabel('Administrator token').fill(credentials.admin_token)
+  await page.getByRole('button', { name: 'Sign in' }).click()
+  await expect(page.getByRole('heading', { name: 'Route configuration' })).toBeVisible()
+  await expect(page.getByText('Control plane online')).toBeVisible()
+  await pause(6000)
+  const row = page.getByRole('row').filter({ hasText: id })
+
+  try {
+    await page.getByRole('button', { name: 'New route' }).click()
+    await page.getByLabel('Route ID').fill(id)
+    await page.getByLabel('Path prefix').fill(initial)
+    await page.getByLabel('upstream-a').check()
+    await page.getByLabel('upstream-b').check()
+    await pause(8500)
+    await page.getByRole('button', { name: 'Save route' }).click()
+    await expect(row).toContainText(initial)
+    await replicaStatuses(initial, 200)
+    await pause(6500)
+
+    await row.getByRole('button', { name: 'Edit' }).click()
+    await page.getByLabel('Path prefix').fill(edited)
+    await page.getByLabel('Capacity').fill('65')
+    await page.getByLabel('Balancing').selectOption('LEAST_CONNECTIONS')
+    await pause(8500)
+    await page.getByRole('button', { name: 'Save route' }).click()
+    await expect(row).toContainText('65 tokens')
+    await expect(row).toContainText('Least connections')
+    await replicaStatuses(initial, 404)
+    await replicaStatuses(edited, 200)
+
+    await row.getByRole('button', { name: 'Disable' }).click()
+    await replicaStatuses(edited, 404)
+    await expect(row).toContainText('Disabled')
+    await pause(6500)
+    await row.getByRole('button', { name: 'Enable' }).click()
+    await replicaStatuses(edited, 200)
+    await expect(row).toContainText('Enabled')
+
+    await page.getByRole('button', { name: 'Upstreams' }).click()
+    await expect(page.getByRole('heading', { name: 'Upstream health' })).toBeVisible()
+    await expect(page.getByRole('cell', { name: 'gateway-a', exact: true }).first()).toBeVisible()
+    await expect(page.getByRole('cell', { name: 'gateway-b', exact: true }).first()).toBeVisible()
+    await expect(page.getByRole('cell', { name: 'Closed', exact: true }).first()).toBeVisible()
+    await pause(12000)
+    await page.getByRole('button', { name: 'Routes', exact: true }).click()
+    if (process.env.GATEFLOW_SCREENSHOT) await page.screenshot({ path: process.env.GATEFLOW_SCREENSHOT, fullPage: true })
+
+    await row.getByRole('button', { name: 'Delete' }).click()
+    await pause(6500)
+    await page.getByRole('button', { name: 'Delete route' }).click()
+    await expect(row).toHaveCount(0)
+    await replicaStatuses(edited, 404)
+    await pause(6000)
+    await page.getByRole('button', { name: 'Sign out' }).click()
+    await expect(page.getByRole('heading', { name: 'Sign in to administration' })).toBeVisible()
+  } finally {
+    const endpoint = `http://127.0.0.1:${gateways[0]}/control/routes`
+    const headers = { Authorization: `Bearer ${credentials.admin_token}` }
+    const snapshot = await request.get(endpoint, { headers })
+    if (snapshot.ok() && (await snapshot.json()).routes.some((route: { id: string }) => route.id === id)) {
+      const revision = snapshot.headers()['etag']
+      await request.delete(`${endpoint}/${id}`, { headers: { ...headers, 'If-Match': revision } })
+    }
+  }
+})

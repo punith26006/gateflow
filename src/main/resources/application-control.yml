@@ -1,0 +1,15 @@
+gateflow:
+  control:
+    enabled: true
+    admin-digest: ${GATEFLOW_ADMIN_SHA256:}
+    prometheus-url: ${GATEFLOW_PROMETHEUS_URL:http://127.0.0.1:9090}
+spring:
+  jackson:
+    deserialization:
+      fail-on-unknown-properties: true
+management:
+  endpoint:
+    health:
+      group:
+        readiness:
+          include: readinessState,redis,routeSnapshot

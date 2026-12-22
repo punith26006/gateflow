@@ -33,6 +33,22 @@ class RouteTableTest {
     }
 
     @Test
+    void persistentReplicaStartsEmptyAndNeverRollsBackToAnOlderRevision() {
+        var config = publicConfig(Map.of("backend", ORIGIN), List.of(route("root", "/api", NODES)));
+        var table = new RouteTable(config, true);
+        assertThat(table.current().ready()).isFalse();
+        table.install(5, List.of(route("current", "/new", NODES)));
+        var inFlight = table.current();
+        table.install(4, List.of(route("stale", "/old", NODES)));
+        assertThat(table.match("/old")).isNull();
+        table.install(6, List.of());
+        assertThat(table.current().ready()).isTrue();
+        assertThat(table.current().revision()).isEqualTo(6);
+        assertThat(table.match("/new")).isNull();
+        assertThat(inFlight.match("/new").id()).isEqualTo("current");
+    }
+
+    @Test
     void preservesRawQueryAndUsesTheConfiguredOrigin() {
         var target = RequestTarget.from(URI.create("https://unrelated.invalid/api/%E2%82%AC?q=a%2Bb&x=&x=two+words"));
         assertThat(target.at(ORIGIN).toString()).isEqualTo("http://backend:8000/api/%E2%82%AC?q=a%2Bb&x=&x=two+words");

@@ -35,22 +35,23 @@ class GatewayHandler {
     private final RouteTable table;
     private final RequestAuthentication auth;
     private final QuotaLimiter limiter;
-    private final ProxyClient proxy;
+    private final ResponseCache cache;
     private final GatewayMetrics metrics;
 
     GatewayHandler(GatewayConfig config, RouteTable table, RequestAuthentication auth, QuotaLimiter limiter,
-                   ProxyClient proxy, GatewayMetrics metrics) {
+                   ResponseCache cache, GatewayMetrics metrics) {
         this.limits = config.limits();
         this.table = table;
         this.auth = auth;
         this.limiter = limiter;
-        this.proxy = proxy;
+        this.cache = cache;
         this.metrics = metrics;
     }
 
     @Bean
     RouterFunction<ServerResponse> gatewayRoutes() {
-        return RouterFunctions.route(RequestPredicates.all(), this::handle);
+        return RouterFunctions.route(RequestPredicates.path("/control")
+                .or(RequestPredicates.path("/control/**")).negate(), this::handle);
     }
 
     private Mono<ServerResponse> handle(ServerRequest request) {
@@ -61,7 +62,11 @@ class GatewayHandler {
         } catch (IllegalArgumentException invalid) {
             return measured(error(400, "invalid_path"), "unmatched", start);
         }
-        Route route = table.match(target.rawPath());
+        var snapshot = table.current();
+        if (!snapshot.ready()) {
+            return measured(error(503, "route_snapshot_unavailable"), "unmatched", start);
+        }
+        Route route = snapshot.match(target.rawPath());
         if (route == null) {
             return measured(error(404, "route_not_found"), "unmatched", start);
         }
@@ -81,9 +86,9 @@ class GatewayHandler {
                                 Long.toString(decision.retryAfterSeconds()));
                     }
                     HttpHeaders outbound = ProxyHeaders.request(incoming, identity);
-                    return readBody(request).flatMap(body -> proxy.forward(route,
-                                    new ProxyClient.Request(request.method(), target, outbound, body)))
-                            .flatMap(reply -> toResponse(reply, identity.verified()));
+                    return readBody(request).flatMap(body -> cache.forward(route,
+                                    new ProxyClient.Request(request.method(), target, outbound, body), incoming))
+                            .flatMap(forwarded -> toResponse(forwarded, identity.verified()));
                 }))
                 .switchIfEmpty(Mono.defer(() -> error(401, "unauthorized", HttpHeaders.WWW_AUTHENTICATE,
                         route.auth() == GatewayConfig.AuthMode.API_KEY ? "ApiKey" : "Bearer")))
@@ -108,8 +113,15 @@ class GatewayHandler {
                 }).defaultIfEmpty(EMPTY);
     }
 
-    private static Mono<ServerResponse> toResponse(ProxyClient.Reply reply, boolean authenticated) {
+    private static Mono<ServerResponse> toResponse(ResponseCache.Forwarded forwarded, boolean authenticated) {
+        var reply = forwarded.reply();
         var builder = ServerResponse.status(reply.status()).headers(headers -> headers.addAll(reply.headers()));
+        if (forwarded.cacheStatus() != null) {
+            builder.header("X-GateFlow-Cache", forwarded.cacheStatus());
+            if (forwarded.cacheStatus().equals("HIT")) {
+                builder.header(HttpHeaders.AGE, Long.toString(forwarded.ageSeconds()));
+            }
+        }
         if (authenticated) {
             builder.headers(headers -> headers.setCacheControl("no-store"));
         }

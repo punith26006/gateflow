@@ -5,3 +5,7 @@ docs
 benchmarks
 target
 **/__pycache__
+**/node_modules
+**/dist
+**/test-results
+**/playwright-report

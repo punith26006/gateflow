@@ -28,26 +28,39 @@ MANAGEMENT = tuple(int(os.environ.get(key, default)) for key, default in
 
 def credentials():
     LOCAL.mkdir(mode=0o700, exist_ok=True)
-    if not KEY_FILE.exists():
-        with os.fdopen(os.open(KEY_FILE, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600),
-                       "w", encoding="utf-8") as target:
-            json.dump({"api_key": secrets.token_urlsafe(32),
-                       "jwt_secret": base64.b64encode(secrets.token_bytes(32)).decode()}, target)
-        KEY_FILE.chmod(0o600)
-    result = json.loads(KEY_FILE.read_text(encoding="utf-8"))
-    if not ENV_FILE.exists():
-        digest = hashlib.sha256(result["api_key"].encode()).hexdigest()
-        with os.fdopen(os.open(ENV_FILE, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600),
-                       "w", encoding="utf-8") as target:
-            target.write(f"GATEFLOW_API_KEY_SHA256={digest}\nGATEFLOW_JWT_SECRET_BASE64={result['jwt_secret']}\n")
-        ENV_FILE.chmod(0o600)
+    result = json.loads(KEY_FILE.read_text(encoding="utf-8")) if KEY_FILE.exists() else {}
+    for key in ("api_key", "grafana_password", "admin_token", "db_password"):
+        if key not in result:
+            result[key] = secrets.token_urlsafe(32)
+    if "jwt_secret" not in result:
+        result["jwt_secret"] = base64.b64encode(secrets.token_bytes(32)).decode()
+    write_private(KEY_FILE, json.dumps(result))
+    write_private(ENV_FILE, "\n".join([
+        f"GATEFLOW_API_KEY_SHA256={hashlib.sha256(result['api_key'].encode()).hexdigest()}",
+        f"GATEFLOW_JWT_SECRET_BASE64={result['jwt_secret']}",
+        f"GATEFLOW_GRAFANA_PASSWORD={result['grafana_password']}",
+        f"GATEFLOW_ADMIN_SHA256={hashlib.sha256(result['admin_token'].encode()).hexdigest()}",
+        f"GATEFLOW_DB_PASSWORD={result['db_password']}",
+        ""
+    ]))
     return result
+
+
+def write_private(path, content):
+    if path.exists() and path.read_text(encoding="utf-8") == content:
+        return
+    temporary = path.with_suffix(f".{secrets.token_hex(6)}.tmp")
+    with os.fdopen(os.open(temporary, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600),
+                   "w", encoding="utf-8") as target:
+        target.write(content)
+    temporary.replace(path)
 
 
 def compose(*args):
     # Compose prefers process environment. Keep this fixture independent of host credentials.
     env = os.environ.copy()
-    for variable in ("GATEFLOW_API_KEY_SHA256", "GATEFLOW_JWT_SECRET_BASE64"):
+    for variable in ("GATEFLOW_API_KEY_SHA256", "GATEFLOW_JWT_SECRET_BASE64", "GATEFLOW_GRAFANA_PASSWORD",
+                     "GATEFLOW_ADMIN_SHA256", "GATEFLOW_DB_PASSWORD"):
         env.pop(variable, None)
     subprocess.run(["docker", "compose", "--project-name", "gateflow", "--env-file", str(ENV_FILE), *args],
                    cwd=ROOT, env=env, check=True)
@@ -118,7 +131,35 @@ def smoke(settings, faults):
         assert b"gateflow_request_seconds_count" in metrics
         assert b"gateflow_upstream_available" in metrics
     print("Verified Prometheus-format request and upstream metrics on both management listeners.")
+    check_observability()
     print("GateFlow smoke passed.")
+
+
+def check_observability():
+    prometheus = int(os.environ.get("GATEFLOW_PROMETHEUS_PORT", "9090"))
+    grafana = int(os.environ.get("GATEFLOW_GRAFANA_PORT", "3000"))
+    await_status(prometheus, "/-/ready", 200)
+    deadline = time.monotonic() + 20
+    while time.monotonic() < deadline:
+        _, raw = expect(request(prometheus, "/api/v1/query?query=up%7Bjob%3D%22gateflow%22%7D"),
+                        200, "Prometheus target query")
+        targets = json.loads(raw)["data"]["result"]
+        if {item["metric"]["instance"] for item in targets if item["value"][1] == "1"} == {
+                "gateway-a:9091", "gateway-b:9091"}:
+            break
+        time.sleep(1)
+    else:
+        raise AssertionError("Prometheus did not scrape both gateway replicas")
+    _, raw = expect(request(prometheus, "/api/v1/query?query=sum%28gateflow_request_seconds_count%29"),
+                    200, "Prometheus request counter")
+    assert float(json.loads(raw)["data"]["result"][0]["value"][1]) > 0
+    await_status(grafana, "/api/health", 200)
+    _, raw = expect(request(grafana, "/api/dashboards/uid/gateflow"), 200, "Grafana provisioning")
+    assert len(json.loads(raw)["dashboard"]["panels"]) >= 4
+    _, raw = expect(request(grafana, "/api/datasources/uid/gateflow-prometheus/health"),
+                    200, "Grafana datasource connectivity")
+    assert json.loads(raw)["status"] == "OK"
+    print("Prometheus scraped both gateways and returned request counts. Grafana reached Prometheus and loaded four panels.")
 
 
 def check_auth_proxy(settings, first, second):
@@ -227,7 +268,7 @@ def main():
     args = parser.parse_args()
     settings = credentials()
     if args.command == "up":
-        compose("build", "gateway-a")
+        compose("build", "gateway-a", "dashboard")
         compose("up", "-d", "--wait", "--wait-timeout", "90", "--no-build")
     elif args.command == "down":
         compose("down")

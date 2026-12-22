@@ -9,6 +9,8 @@ import java.util.Set;
 import java.util.regex.Pattern;
 
 import org.springframework.boot.context.properties.ConfigurationProperties;
+import org.springframework.boot.context.properties.bind.ConstructorBinding;
+import org.springframework.boot.context.properties.bind.DefaultValue;
 import org.springframework.http.HttpMethod;
 
 @ConfigurationProperties("gateflow")
@@ -35,6 +37,17 @@ public record GatewayConfig(
         upstreams.forEach((name, origin) -> {
             require(label(name) && validOrigin(origin), "Invalid upstream name or HTTP origin");
         });
+        validateRoutes(routes, upstreams, auth);
+        upstreams = Map.copyOf(upstreams);
+        routes = List.copyOf(routes);
+    }
+
+    public void validateManagedRoutes(List<Route> routes) {
+        validateRoutes(routes, upstreams, auth);
+    }
+
+    private static void validateRoutes(List<Route> routes, Map<String, URI> upstreams, Auth auth) {
+        require(routes.size() <= 64, "At most 64 routes are supported");
         var ids = new HashSet<String>();
         var prefixes = new HashSet<String>();
         for (Route route : routes) {
@@ -49,8 +62,6 @@ public record GatewayConfig(
                 case EITHER -> !auth.apiKeyHashes().isEmpty() && auth.jwt().configured();
             }, "Protected route is missing authentication configuration");
         }
-        upstreams = Map.copyOf(upstreams);
-        routes = List.copyOf(routes);
     }
 
     private static boolean validOrigin(URI origin) {
@@ -79,6 +90,8 @@ public record GatewayConfig(
     }
 
     public enum AuthMode { PUBLIC, API_KEY, JWT, EITHER }
+    public enum Balance { ROUND_ROBIN, LEAST_CONNECTIONS }
+    public enum QuotaAlgorithm { TOKEN_BUCKET, SLIDING_WINDOW }
 
     public record Route(
             String id,
@@ -86,27 +99,51 @@ public record GatewayConfig(
             AuthMode auth,
             Set<HttpMethod> methods,
             List<String> upstreams,
-            Quota quota) {
+            Quota quota,
+            @DefaultValue("ROUND_ROBIN") Balance balance,
+            @DefaultValue("0") int cacheSeconds) {
 
+        public Route(String id, String prefix, AuthMode auth, Set<HttpMethod> methods,
+                     List<String> upstreams, Quota quota) {
+            this(id, prefix, auth, methods, upstreams, quota, Balance.ROUND_ROBIN, 0);
+        }
+
+        @ConstructorBinding
         public Route {
             require(label(id), "Invalid route ID");
             require(prefix != null && prefix.length() <= 128 && PREFIX.matcher(prefix).matches()
-                    && !prefix.equals("/actuator") && !prefix.startsWith("/actuator/"), "Invalid route prefix");
+                    && !prefix.matches("/(?:actuator|control)(?:/.*)?"), "Invalid route prefix");
             require(auth != null && quota != null, "Route requires explicit auth and quota settings");
             require(methods != null && !methods.isEmpty() && METHODS.containsAll(methods), "Invalid route methods");
             require(upstreams != null && !upstreams.isEmpty() && upstreams.size() <= 8
                     && new HashSet<>(upstreams).size() == upstreams.size(), "Invalid route upstream list");
+            require(balance != null, "Route requires a balancing policy");
+            require(cacheSeconds >= 0 && cacheSeconds <= 60
+                    && (cacheSeconds == 0 || auth == AuthMode.PUBLIC && methods.contains(HttpMethod.GET)),
+                    "Cache must be 0 to 60 seconds and requires a public GET route");
             methods = Set.copyOf(methods);
             upstreams = List.copyOf(upstreams);
         }
     }
 
-    public record Quota(int capacity, int refillPerSecond) {
+    public record Quota(int capacity, int refillPerSecond,
+                        @DefaultValue("TOKEN_BUCKET") QuotaAlgorithm algorithm,
+                        @DefaultValue("0") int windowSeconds) {
 
+        public Quota(int capacity, int refillPerSecond) {
+            this(capacity, refillPerSecond, QuotaAlgorithm.TOKEN_BUCKET, 0);
+        }
+
+        @ConstructorBinding
         public Quota {
-            require(capacity >= 1 && capacity <= 1_000_000, "Quota capacity must be 1 to 1000000 tokens");
-            require(refillPerSecond >= 1 && refillPerSecond <= 100_000,
-                    "Quota refill must be 1 to 100000 tokens per second");
+            require(algorithm != null, "Quota requires an algorithm");
+            if (algorithm == QuotaAlgorithm.SLIDING_WINDOW) {
+                require(capacity >= 1 && capacity <= 10_000 && windowSeconds >= 1 && windowSeconds <= 3600
+                        && refillPerSecond == 0, "Sliding window needs capacity 1 to 10000, 1 to 3600 seconds and zero refill");
+            } else {
+                require(capacity >= 1 && capacity <= 1_000_000 && refillPerSecond >= 1
+                        && refillPerSecond <= 100_000 && windowSeconds == 0, "Invalid token bucket capacity or refill");
+            }
         }
     }
 

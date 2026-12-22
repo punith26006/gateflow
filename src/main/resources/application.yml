@@ -9,6 +9,15 @@ spring:
       timeout: 500ms
   lifecycle:
     timeout-per-shutdown-phase: 10s
+  r2dbc:
+    url: ${GATEFLOW_DB_URL:r2dbc:postgresql://127.0.0.1:5432/gateflow}
+    username: gateflow
+    password: ${GATEFLOW_DB_PASSWORD:}
+    pool:
+      max-size: 8
+      initial-size: 0
+      max-acquire-time: 1s
+      max-create-connection-time: 1s
 server:
   address: ${GATEFLOW_BIND:127.0.0.1}
   port: ${GATEFLOW_PORT:8080}
@@ -21,6 +30,9 @@ logging:
   level:
     reactor.netty.http.server.HttpServerOperations: ERROR
 management:
+  health:
+    r2dbc:
+      enabled: false
   server:
     port: ${GATEFLOW_MANAGEMENT_PORT:9091}
     address: ${GATEFLOW_MANAGEMENT_BIND:127.0.0.1}

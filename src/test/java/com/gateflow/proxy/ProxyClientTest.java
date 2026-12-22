@@ -7,6 +7,8 @@ import java.util.Map;
 import java.util.concurrent.atomic.AtomicInteger;
 
 import com.gateflow.config.GatewayConfig.Route;
+import com.gateflow.config.GatewayConfig;
+import com.gateflow.config.GatewayConfig.Balance;
 import com.gateflow.routing.RequestTarget;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import org.junit.jupiter.api.AfterEach;
@@ -24,6 +26,7 @@ import reactor.test.StepVerifier;
 import static com.gateflow.TestConfig.publicConfig;
 import static com.gateflow.TestConfig.route;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.awaitility.Awaitility.await;
 
 class ProxyClientTest {
 
@@ -43,7 +46,7 @@ class ProxyClientTest {
         first = HttpServer.create().host("127.0.0.1").port(0).handle((request, response) -> {
             firstCalls.incrementAndGet();
             if (request.uri().endsWith("/slow")) {
-                return Mono.delay(Duration.ofSeconds(2)).then(Mono.defer(() -> output(response, 200, "first")));
+                return Mono.delay(Duration.ofSeconds(8)).then(Mono.defer(() -> output(response, 200, "first")));
             }
             if (request.uri().endsWith("/dropped")) {
                 return request.receive().then(Mono.fromRunnable(() ->
@@ -100,8 +103,8 @@ class ProxyClientTest {
         StepVerifier.create(client.forward(route, request(HttpMethod.POST, "/api/orders/slow", new byte[] {2})))
                 .expectErrorSatisfies(error -> assertThat(error).isInstanceOfSatisfying(ProxyClient.Failed.class,
                         failure -> assertThat(failure.status).isEqualTo(504)))
-                .verify(Duration.ofSeconds(3));
-        assertThat(Duration.ofNanos(System.nanoTime() - start)).isLessThan(Duration.ofSeconds(2));
+                .verify(Duration.ofSeconds(5));
+        assertThat(Duration.ofNanos(System.nanoTime() - start)).isLessThan(Duration.ofSeconds(3));
         assertThat(firstCalls.get()).isEqualTo(callsBeforeTimeout + 1);
         assertThat(secondCalls.get()).isZero();
     }
@@ -159,10 +162,43 @@ class ProxyClientTest {
         assertThat(secondCalls.get()).isEqualTo(1);
     }
 
+    @Test
+    void leastConnectionsSkipsBusyUpstreamAndCancellationClearsItsLoad() {
+        Route base = route("orders", "/api/orders", List.of("first", "second"));
+        Route least = new Route(base.id(), base.prefix(), base.auth(), base.methods(), base.upstreams(),
+                base.quota(), Balance.LEAST_CONNECTIONS, 0);
+        Route warmup = route("warmup", "/warmup", List.of("first"));
+        ProxyClient client = client(Duration.ofMillis(1500), least, warmup);
+        forward(client, warmup, HttpMethod.GET, "/warmup", new byte[0]);
+        var load = registry.get("gateflow.upstream.inflight").tag("upstream", "first").gauge();
+        var pending = client.forward(least, request(HttpMethod.GET, "/api/orders/slow", new byte[0]))
+                .subscribe(ignored -> {}, ignored -> {});
+        try {
+            await().pollInterval(Duration.ofMillis(10)).atMost(Duration.ofSeconds(1))
+                    .until(() -> firstCalls.get() == 2 && load.value() == 1);
+            for (int i = 0; i < 2; i++) {
+                assertThat(forward(client, least, HttpMethod.GET, "/api/orders", new byte[0]).headers()
+                        .getFirst("X-Upstream")).isEqualTo("second");
+            }
+        } finally {
+            pending.dispose();
+        }
+        await().atMost(Duration.ofSeconds(1)).until(() -> load.value() == 0);
+    }
+
     private ProxyClient client(Route... routes) {
+        return client(Duration.ofMillis(1500), routes);
+    }
+
+    private ProxyClient client(Duration timeout, Route... routes) {
         registry.clear();
         var config = publicConfig(Map.of("first", origin(first), "second", origin(second), "third", origin(third)),
                 List.of(routes));
+        var limits = config.limits();
+        config = new GatewayConfig(config.upstreams(), config.routes(), config.auth(),
+                new GatewayConfig.Limits(limits.requestBytes(), limits.responseBytes(), limits.maxInFlight(),
+                        limits.requestTimeout(), timeout, Duration.ofSeconds(1), limits.redisTimeout()),
+                config.quotaNamespace());
         return new ProxyClient(config, pool, new GatewayMetrics(registry));
     }
 

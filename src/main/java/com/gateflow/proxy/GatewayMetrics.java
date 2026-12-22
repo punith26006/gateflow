@@ -5,6 +5,9 @@ import java.util.concurrent.TimeUnit;
 import com.gateflow.resilience.Upstream;
 import io.micrometer.core.instrument.Gauge;
 import io.micrometer.core.instrument.MeterRegistry;
+import io.micrometer.core.instrument.config.MeterFilter;
+import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Configuration;
 import org.springframework.stereotype.Component;
 
 @Component
@@ -34,5 +37,21 @@ final class GatewayMetrics {
         upstream.breaker().getEventPublisher().onStateTransition(event ->
                 registry.counter("gateflow.breaker.transition", "upstream", upstream.name(),
                         "state", event.getStateTransition().getToState().name()).increment());
+        Gauge.builder("gateflow.upstream.inflight", upstream, node -> node.inFlight().get())
+                .tag("upstream", upstream.name()).register(registry);
+        Gauge.builder("gateflow.upstream.circuit.state", upstream, node -> switch (node.breaker().getState()) {
+            case CLOSED -> 0;
+            case OPEN, FORCED_OPEN -> 1;
+            case HALF_OPEN -> 2;
+            default -> 3;
+        }).tag("upstream", upstream.name()).register(registry);
+    }
+
+    @Configuration(proxyBeanMethods = false)
+    static class TagLimits {
+        @Bean
+        MeterFilter boundRouteLabels() {
+            return MeterFilter.maximumAllowableTags("gateflow.", "route", 128, MeterFilter.deny());
+        }
     }
 }

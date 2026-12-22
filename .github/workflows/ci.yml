@@ -20,6 +20,13 @@ jobs:
           java-version: '21'
           cache: maven
       - run: ./mvnw -B -ntp clean verify
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: dashboard/package-lock.json
+      - run: npm ci && npm run build
+        working-directory: dashboard
 
   compose:
     if: github.event_name == 'workflow_dispatch'
@@ -35,5 +42,13 @@ jobs:
       - run: ./mvnw -B -ntp -Predis-it verify
       - run: python3 demo/manage.py up
       - run: python3 demo/manage.py smoke --faults
+      - run: python3 demo/control_test.py
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: dashboard/package-lock.json
+      - run: npm ci && npx playwright install --with-deps chromium && npm test
+        working-directory: dashboard
       - if: always()
         run: python3 demo/manage.py down

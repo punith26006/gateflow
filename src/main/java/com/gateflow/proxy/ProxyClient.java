@@ -1,12 +1,16 @@
 package com.gateflow.proxy;
 
 import java.util.HashMap;
+import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.TimeoutException;
 
+import com.github.benmanes.caffeine.cache.Cache;
+import com.github.benmanes.caffeine.cache.Caffeine;
 import com.gateflow.balance.RoundRobin;
 import com.gateflow.config.GatewayConfig;
+import com.gateflow.config.GatewayConfig.Balance;
 import com.gateflow.config.GatewayConfig.Route;
 import com.gateflow.resilience.Upstream;
 import com.gateflow.routing.RequestTarget;
@@ -36,7 +40,8 @@ final class ProxyClient {
     private final GatewayConfig.Limits limits;
     private final GatewayMetrics metrics;
     private final WebClient client;
-    private final Map<String, RoundRobin<Upstream>> routes;
+    private final Map<String, Upstream> upstreams;
+    private final Cache<PoolKey, RoundRobin<Upstream>> rotations = Caffeine.newBuilder().maximumSize(128).build();
 
     ProxyClient(GatewayConfig config, ConnectionProvider upstreamConnections, GatewayMetrics metrics) {
         this.limits = config.limits();
@@ -47,10 +52,7 @@ final class ProxyClient {
             metrics.watch(upstream);
             nodes.put(name, upstream);
         });
-        var routeNodes = new HashMap<String, RoundRobin<Upstream>>();
-        config.routes().forEach(route -> routeNodes.put(route.id(),
-                new RoundRobin<>(route.upstreams().stream().map(nodes::get).toList())));
-        this.routes = Map.copyOf(routeNodes);
+        this.upstreams = Map.copyOf(nodes);
         HttpClient transport = HttpClient.create(upstreamConnections)
                 .option(ChannelOption.CONNECT_TIMEOUT_MILLIS, Math.toIntExact(limits.connectTimeout().toMillis()))
                 .responseTimeout(limits.attemptTimeout())
@@ -65,9 +67,20 @@ final class ProxyClient {
         return Mono.defer(() -> {
             boolean canRetry = request.body().length == 0
                     && (request.method().equals(HttpMethod.GET) || request.method().equals(HttpMethod.HEAD));
-            return next(routes.get(route.id()).candidates(), 0, request, canRetry ? 2 : 1, null);
+            return next(candidates(route), 0, request, canRetry ? 2 : 1, null);
         }).onErrorResume(Failed.class, failure -> failure.reply == null
                 ? Mono.error(failure) : Mono.just(failure.reply));
+    }
+
+    private List<Upstream> candidates(Route route) {
+        var key = new PoolKey(route.id(), route.upstreams());
+        List<Upstream> candidates = rotations.get(key, pool -> new RoundRobin<>(
+                pool.nodes().stream().map(upstreams::get).toList())).candidates();
+        if (route.balance() == Balance.ROUND_ROBIN) {
+            return candidates;
+        }
+        return candidates.stream().map(node -> new Load(node, node.inFlight().get()))
+                .sorted(Comparator.comparingInt(Load::inFlight)).map(Load::upstream).toList();
     }
 
     private Mono<Reply> next(List<Upstream> nodes, int index, Request request, int attempts, Failed lastFailure) {
@@ -75,8 +88,11 @@ final class ProxyClient {
             return Mono.error(lastFailure == null ? new Failed(503, "upstreams_unavailable", false, null) : lastFailure);
         }
         Upstream node = nodes.get(index);
-        return Mono.defer(() -> exchange(node, request))
-                .timeout(limits.attemptTimeout())
+        return Mono.defer(() -> {
+                    node.inFlight().incrementAndGet();
+                    return Mono.defer(() -> exchange(node, request)).timeout(limits.attemptTimeout())
+                            .doFinally(ignored -> node.inFlight().decrementAndGet());
+                })
                 .onErrorMap(error -> !(error instanceof Failed), ProxyClient::transportFailure)
                 .transformDeferred(CircuitBreakerOperator.of(node.breaker()))
                 .doOnSuccess(ignored -> metrics.attempt(node.name(), "response"))
@@ -109,7 +125,7 @@ final class ProxyClient {
             boolean preserveLength = request.method().equals(HttpMethod.HEAD) || status.value() == 304;
             HttpHeaders headers = ProxyHeaders.response(response.headers().asHttpHeaders(), preserveLength);
             return response.bodyToMono(byte[].class).defaultIfEmpty(EMPTY).flatMap(body -> {
-                var reply = new Reply(status, headers, body);
+                var reply = new Reply(status, headers, body, ResponseCache.originTtl(response.headers().asHttpHeaders()));
                 if (status.is5xxServerError()) {
                     boolean retryable = status.value() == 502 || status.value() == 503 || status.value() == 504;
                     return Mono.error(new Failed(status.value(), "upstream_5xx", retryable, reply));
@@ -134,7 +150,11 @@ final class ProxyClient {
 
     record Request(HttpMethod method, RequestTarget target, HttpHeaders headers, byte[] body) {}
 
-    record Reply(HttpStatusCode status, HttpHeaders headers, byte[] body) {}
+    record Reply(HttpStatusCode status, HttpHeaders headers, byte[] body, int originTtl) {}
+
+    private record PoolKey(String route, List<String> nodes) {}
+
+    private record Load(Upstream upstream, int inFlight) {}
 
     static final class Failed extends RuntimeException {
 
