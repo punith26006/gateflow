@@ -202,16 +202,18 @@ function App() {
         <div className="panel-head"><h2>Replica status</h2><button onClick={() => void refresh()}>Refresh</button></div>
         {!metrics ? <p className="empty">Metrics are temporarily unavailable.</p> : <div className="table-scroll">
           <table>
-            <thead><tr><th>Replica</th><th>Scrape status</th><th>Route revision</th><th>Upstream</th><th>Circuit state</th></tr></thead>
+            <thead><tr><th>Replica</th><th>Scrape status</th><th>Route revision</th><th>Upstream</th><th>HTTP probe</th><th>Circuit state</th></tr></thead>
             <tbody>{metrics.replicas.flatMap(replica => {
               const host = replica.metric.instance
               const revision = metrics.revisions.find(item => item.metric.instance === host)?.value[1]
               return (state?.upstreams ?? []).map(upstream => {
                 const circuit = metrics.circuits.find(item => item.metric.instance === host && item.metric.upstream === upstream)
+                const probe = metrics.probes?.find(item => item.metric.instance === host && item.metric.upstream === upstream)?.value[1]
                 const label = ({ '0': 'Closed', '1': 'Open', '2': 'Half open', '3': 'Other' } as Record<string, string>)[circuit?.value[1] ?? ''] ?? 'Unknown'
                 return <tr key={`${host}-${upstream}`}><td><strong>{host.split(':')[0]}</strong></td>
                   <td>{replica.value[1] === '1' ? 'Up' : 'Down'}</td><td>{revision ?? '—'}</td>
-                  <td>{upstream}</td><td><span className={`pill ${label === 'Closed' ? 'good' : 'warn'}`}><i />{label}</span></td></tr>
+                  <td>{upstream}</td><td>{replica.value[1] !== '1' ? 'Unknown' : probe === '1' ? 'Responding' : probe === '0' ? 'Unavailable' : 'Unknown'}</td>
+                  <td><span className={`pill ${label === 'Closed' ? 'good' : 'warn'}`}><i />{label}</span></td></tr>
               })
             })}</tbody>
           </table>

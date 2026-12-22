@@ -3,8 +3,13 @@ import { randomBytes } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 
+function adminToken(): string {
+  return (JSON.parse(readFileSync(resolve(process.env.GATEFLOW_TEST_CREDENTIALS
+    ?? '../.local/demo-credentials.json'), 'utf-8')) as { admin_token: string }).admin_token
+}
+
 test('administrator edits live routes and sees operational data', async ({ page, request }) => {
-  const credentials = JSON.parse(readFileSync(resolve('../.local/demo-credentials.json'), 'utf-8')) as { admin_token: string }
+  const credentials = { admin_token: adminToken() }
   const id = `ui-${randomBytes(5).toString('hex')}`
   const initial = `/${id}`
   const edited = `${initial}-edited`
@@ -62,6 +67,10 @@ test('administrator edits live routes and sees operational data', async ({ page,
     await expect(page.getByRole('cell', { name: 'gateway-a', exact: true }).first()).toBeVisible()
     await expect(page.getByRole('cell', { name: 'gateway-b', exact: true }).first()).toBeVisible()
     await expect(page.getByRole('cell', { name: 'Closed', exact: true }).first()).toBeVisible()
+    await expect(page.getByRole('cell', { name: 'Responding', exact: true })).toHaveCount(4)
+    if (process.env.GATEFLOW_HEALTH_SCREENSHOT) {
+      await page.screenshot({ path: process.env.GATEFLOW_HEALTH_SCREENSHOT, fullPage: true })
+    }
     await pause(12000)
     await page.getByRole('button', { name: 'Routes', exact: true }).click()
     if (process.env.GATEFLOW_SCREENSHOT) await page.screenshot({ path: process.env.GATEFLOW_SCREENSHOT, fullPage: true })
@@ -83,4 +92,18 @@ test('administrator edits live routes and sees operational data', async ({ page,
       await request.delete(`${endpoint}/${id}`, { headers: { ...headers, 'If-Match': revision } })
     }
   }
+})
+
+test('mobile console shows sign-in errors and keeps the viewport usable', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  await page.goto('/')
+  await page.getByLabel('Administrator token').fill('fixture-invalid-admin-token')
+  await page.getByRole('button', { name: 'Sign in' }).click()
+  await expect(page.getByRole('alert')).toContainText('invalid')
+  await page.getByLabel('Administrator token').fill(adminToken())
+  await page.getByRole('button', { name: 'Sign in' }).click()
+  await expect(page.getByRole('heading', { name: 'Route configuration' })).toBeVisible()
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390)
+  await page.getByRole('button', { name: 'Upstreams' }).click()
+  await expect(page.getByRole('heading', { name: 'Upstream health' })).toBeVisible()
 })

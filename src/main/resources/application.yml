@@ -58,6 +58,8 @@ management:
       percentiles-histogram:
         gateflow.request: true
 gateflow:
+  upstream-probe:
+    path: ${GATEFLOW_UPSTREAM_PROBE_PATH:}
   quota-namespace: local
   limits:
     request-bytes: 262144

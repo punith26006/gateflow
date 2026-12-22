@@ -1,7 +1,7 @@
 name: gateflow
 
 x-gateway: &gateway
-  image: gateflow-local:0.1.0
+  image: ${GATEFLOW_GATEWAY_IMAGE:-gateflow-local:0.1.0}
   init: true
   depends_on:
     redis:
@@ -22,6 +22,7 @@ x-gateway: &gateway
     GATEFLOW_DB_URL: r2dbc:postgresql://postgres:5432/gateflow
     GATEFLOW_DB_PASSWORD: ${GATEFLOW_DB_PASSWORD:?Generate local demo credentials}
     GATEFLOW_PROMETHEUS_URL: http://prometheus:9090
+    GATEFLOW_UPSTREAM_PROBE_PATH: /health
     REDIS_HOST: redis
     UPSTREAM_A: http://upstream-a:8000
     UPSTREAM_B: http://upstream-b:8000
@@ -148,7 +149,7 @@ services:
     mem_limit: 384m
     networks: [edge, backend]
   dashboard:
-    image: gateflow-dashboard-local:0.1.0
+    image: ${GATEFLOW_DASHBOARD_IMAGE:-gateflow-dashboard-local:0.1.0}
     build:
       context: .
       dockerfile: dashboard/Dockerfile

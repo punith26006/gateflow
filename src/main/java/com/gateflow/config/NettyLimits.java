@@ -14,7 +14,9 @@ class NettyLimits {
     @Bean
     WebServerFactoryCustomizer<NettyReactiveWebServerFactory> boundedWrites(GatewayConfig gateway) {
         long writeTimeout = gateway.limits().requestTimeout().toMillis();
-        return factory -> factory.addServerCustomizers(server -> server.doOnConnection(connection ->
+        return factory -> factory.addServerCustomizers(server -> server
+                .httpRequestDecoder(decoder -> decoder.allowDuplicateContentLengths(false))
+                .doOnConnection(connection ->
                 connection.addHandlerLast(new WriteTimeoutHandler(writeTimeout, TimeUnit.MILLISECONDS))));
     }
 }

@@ -11,7 +11,8 @@ final class ProxyHeaders {
 
     static final String IDENTITY = "X-GateFlow-Identity";
     private static final Set<String> HOP_BY_HOP = Set.of("connection", "keep-alive", "proxy-authenticate",
-            "proxy-authorization", "proxy-connection", "te", "trailer", "transfer-encoding", "upgrade");
+            "proxy-authorization", "proxy-authentication-info", "proxy-connection", "te", "trailer",
+            "transfer-encoding", "upgrade");
     private static final Set<String> REQUEST_ONLY = Set.of("host", "expect", "authorization", "cookie",
             "x-api-key", "forwarded", "x-real-ip", "x-original-url", "x-rewrite-url",
             "x-authenticated-user", "x-remote-user", "remote-user", "x-client-cert");

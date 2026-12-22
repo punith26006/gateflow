@@ -2,6 +2,7 @@ import { defineConfig } from '@playwright/test'
 
 export default defineConfig({
   testDir: './tests',
+  outputDir: process.env.GATEFLOW_TEST_OUTPUT ?? 'test-results',
   workers: 1,
   timeout: 115_000,
   use: {

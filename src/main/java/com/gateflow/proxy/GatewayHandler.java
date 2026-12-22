@@ -86,7 +86,7 @@ class GatewayHandler {
                                 Long.toString(decision.retryAfterSeconds()));
                     }
                     HttpHeaders outbound = ProxyHeaders.request(incoming, identity);
-                    return readBody(request).flatMap(body -> cache.forward(route,
+                    return readBody(request).flatMap(body -> cache.forward(snapshot.revision(), route,
                                     new ProxyClient.Request(request.method(), target, outbound, body), incoming))
                             .flatMap(forwarded -> toResponse(forwarded, identity.verified()));
                 }))

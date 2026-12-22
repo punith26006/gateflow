@@ -9,6 +9,7 @@ import http.client
 import json
 import os
 from pathlib import Path
+import re
 import secrets
 import subprocess
 import sys
@@ -16,7 +17,12 @@ import time
 
 
 ROOT = Path(__file__).resolve().parents[1]
+PROJECT = os.environ.get("GATEFLOW_DEMO_PROJECT", "gateflow")
+if not re.fullmatch(r"gateflow(?:-[a-z0-9][a-z0-9-]{0,40})?", PROJECT):
+    raise ValueError("Invalid GateFlow Compose project name")
 LOCAL = ROOT / ".local"
+if PROJECT != "gateflow":
+    LOCAL /= PROJECT
 ENV_FILE = LOCAL / "demo.env"
 KEY_FILE = LOCAL / "demo-credentials.json"
 ISSUER = "https://issuer.gateflow.invalid"
@@ -27,7 +33,7 @@ MANAGEMENT = tuple(int(os.environ.get(key, default)) for key, default in
 
 
 def credentials():
-    LOCAL.mkdir(mode=0o700, exist_ok=True)
+    LOCAL.mkdir(mode=0o700, parents=True, exist_ok=True)
     result = json.loads(KEY_FILE.read_text(encoding="utf-8")) if KEY_FILE.exists() else {}
     for key in ("api_key", "grafana_password", "admin_token", "db_password"):
         if key not in result:
@@ -62,7 +68,7 @@ def compose(*args):
     for variable in ("GATEFLOW_API_KEY_SHA256", "GATEFLOW_JWT_SECRET_BASE64", "GATEFLOW_GRAFANA_PASSWORD",
                      "GATEFLOW_ADMIN_SHA256", "GATEFLOW_DB_PASSWORD"):
         env.pop(variable, None)
-    subprocess.run(["docker", "compose", "--project-name", "gateflow", "--env-file", str(ENV_FILE), *args],
+    subprocess.run(["docker", "compose", "--project-name", PROJECT, "--env-file", str(ENV_FILE), *args],
                    cwd=ROOT, env=env, check=True)
 
 

@@ -16,7 +16,7 @@ export type Route = {
 export type Snapshot = { revision: number; routes: Route[] }
 export type State = { activeRevision: number; sourceHealthy: boolean; upstreams: string[] }
 type Sample = { metric: Record<string, string>; value: [number, string] }
-export type Metrics = { requests: Sample[]; circuits: Sample[]; replicas: Sample[]; revisions: Sample[] }
+export type Metrics = { requests: Sample[]; circuits: Sample[]; replicas: Sample[]; revisions: Sample[]; probes: Sample[] }
 
 const messages: Record<string, string> = {
   unauthorized: 'The administrator token is invalid.',

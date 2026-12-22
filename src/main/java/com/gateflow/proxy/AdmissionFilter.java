@@ -14,15 +14,18 @@ import reactor.core.publisher.Mono;
 final class AdmissionFilter implements WebFilter {
 
     private final Semaphore slots;
+    private final GatewayMetrics metrics;
 
-    AdmissionFilter(GatewayConfig config) {
+    AdmissionFilter(GatewayConfig config, GatewayMetrics metrics) {
         slots = new Semaphore(config.limits().maxInFlight());
+        this.metrics = metrics;
     }
 
     @Override
     public Mono<Void> filter(ServerWebExchange exchange, WebFilterChain chain) {
         return Mono.defer(() -> {
             if (!slots.tryAcquire()) {
+                metrics.request("admission", "503", System.nanoTime());
                 exchange.getResponse().setStatusCode(HttpStatus.SERVICE_UNAVAILABLE);
                 exchange.getResponse().getHeaders().setCacheControl("no-store");
                 return exchange.getResponse().setComplete();

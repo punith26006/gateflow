@@ -5,6 +5,7 @@ import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.TimeoutException;
+import java.time.Duration;
 
 import com.github.benmanes.caffeine.cache.Cache;
 import com.github.benmanes.caffeine.cache.Caffeine;
@@ -54,6 +55,7 @@ final class ProxyClient {
         });
         this.upstreams = Map.copyOf(nodes);
         HttpClient transport = HttpClient.create(upstreamConnections)
+                .resolver(resolver -> resolver.cacheMaxTimeToLive(Duration.ofSeconds(5)).cacheNegativeTimeToLive(Duration.ZERO))
                 .option(ChannelOption.CONNECT_TIMEOUT_MILLIS, Math.toIntExact(limits.connectTimeout().toMillis()))
                 .responseTimeout(limits.attemptTimeout())
                 .followRedirect(false)
@@ -125,7 +127,11 @@ final class ProxyClient {
             boolean preserveLength = request.method().equals(HttpMethod.HEAD) || status.value() == 304;
             HttpHeaders headers = ProxyHeaders.response(response.headers().asHttpHeaders(), preserveLength);
             return response.bodyToMono(byte[].class).defaultIfEmpty(EMPTY).flatMap(body -> {
-                var reply = new Reply(status, headers, body, ResponseCache.originTtl(response.headers().asHttpHeaders()));
+                HttpHeaders originHeaders = response.headers().asHttpHeaders();
+                int ttl = headers.getOrEmpty(HttpHeaders.VARY).equals(originHeaders.getOrEmpty(HttpHeaders.VARY))
+                        && headers.getOrEmpty(HttpHeaders.CACHE_CONTROL).equals(originHeaders.getOrEmpty(HttpHeaders.CACHE_CONTROL))
+                        ? ResponseCache.originTtl(originHeaders) : 0;
+                var reply = new Reply(status, headers, body, ttl);
                 if (status.is5xxServerError()) {
                     boolean retryable = status.value() == 502 || status.value() == 503 || status.value() == 504;
                     return Mono.error(new Failed(status.value(), "upstream_5xx", retryable, reply));

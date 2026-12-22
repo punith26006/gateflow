@@ -125,9 +125,11 @@ class ControlApi {
         return Mono.zip(query("sum by (route) (gateflow_request_seconds_count)"),
                         query("gateflow_upstream_circuit_state"),
                         query("up{job=\"gateflow\"}"),
-                        query("gateflow_route_config_revision"))
+                        query("gateflow_route_config_revision"),
+                        query("gateflow_upstream_probe"))
                 .flatMap(results -> response(200).bodyValue(Map.of("requests", results.getT1(),
-                        "circuits", results.getT2(), "replicas", results.getT3(), "revisions", results.getT4())))
+                        "circuits", results.getT2(), "replicas", results.getT3(), "revisions", results.getT4(),
+                        "probes", results.getT5())))
                 .onErrorResume(ignored -> error(503, "metrics_unavailable"));
     }
 

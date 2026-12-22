@@ -34,13 +34,12 @@ final class ResponseCache {
         this.metrics = metrics;
     }
 
-    Mono<Forwarded> forward(Route route, ProxyClient.Request request, HttpHeaders incoming) {
+    Mono<Forwarded> forward(long revision, Route route, ProxyClient.Request request, HttpHeaders incoming) {
         if (route.cacheSeconds() == 0 || !request.method().equals(HttpMethod.GET) || request.body().length > 0
                 || BYPASS.stream().anyMatch(incoming::containsHeader)) {
             return proxy.forward(route, request).map(reply -> new Forwarded(reply, null, 0));
         }
-        var key = new Key(route, request.target(), List.copyOf(incoming.getOrEmpty("Accept")),
-                List.copyOf(incoming.getOrEmpty("Accept-Language")), List.copyOf(incoming.getOrEmpty("Accept-Encoding")));
+        var key = key(revision, route, request);
         Entry entry = entries.getIfPresent(key);
         long now = System.nanoTime();
         if (entry != null && now - entry.created() < entry.ttl()) {
@@ -55,6 +54,12 @@ final class ResponseCache {
             }
             return new Forwarded(reply, "MISS", 0);
         });
+    }
+
+    static Key key(long revision, Route route, ProxyClient.Request request) {
+        HttpHeaders forwarded = request.headers();
+        return new Key(revision, route, request.target(), List.copyOf(forwarded.getOrEmpty("Accept")),
+                List.copyOf(forwarded.getOrEmpty("Accept-Language")), List.copyOf(forwarded.getOrEmpty("Accept-Encoding")));
     }
 
     static int originTtl(HttpHeaders headers) {
@@ -91,6 +96,6 @@ final class ResponseCache {
     }
 
     record Forwarded(ProxyClient.Reply reply, String cacheStatus, long ageSeconds) {}
-    private record Key(Route route, RequestTarget target, List<String> accept, List<String> language, List<String> encoding) {}
+    record Key(long revision, Route route, RequestTarget target, List<String> accept, List<String> language, List<String> encoding) {}
     private record Entry(ProxyClient.Reply reply, long created, long ttl) {}
 }

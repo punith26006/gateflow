@@ -4,10 +4,27 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.http.HttpHeaders;
+import org.springframework.http.HttpMethod;
+import com.gateflow.routing.RequestTarget;
+import java.net.URI;
+import java.util.List;
 
+import static com.gateflow.TestConfig.route;
 import static org.assertj.core.api.Assertions.assertThat;
 
 class ResponseCacheTest {
+
+    @Test
+    void cacheKeysFollowEffectiveSelectorsAndRouteRevision() {
+        var target = RequestTarget.from(URI.create("/test?x=1"));
+        var route = route("test", "/test", List.of("node"));
+        var plain = new ProxyClient.Request(HttpMethod.GET, target, new HttpHeaders(), new byte[0]);
+        var headers = new HttpHeaders();
+        headers.set(HttpHeaders.ACCEPT_LANGUAGE, "en");
+        var localized = new ProxyClient.Request(HttpMethod.GET, target, headers, new byte[0]);
+        assertThat(ResponseCache.key(4, route, plain)).isNotEqualTo(ResponseCache.key(4, route, localized));
+        assertThat(ResponseCache.key(4, route, localized)).isNotEqualTo(ResponseCache.key(5, route, localized));
+    }
 
     @Test
     void requiresExplicitPublicFreshnessAndAllowsSupportedVary() {

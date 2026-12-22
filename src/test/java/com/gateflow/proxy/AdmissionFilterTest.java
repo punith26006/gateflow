@@ -6,6 +6,7 @@ import java.util.List;
 import java.util.Map;
 
 import org.junit.jupiter.api.Test;
+import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import org.springframework.http.HttpStatus;
 import org.springframework.mock.http.server.reactive.MockServerHttpRequest;
 import org.springframework.mock.web.server.MockServerWebExchange;
@@ -22,7 +23,8 @@ class AdmissionFilterTest {
     void fullAdmissionRejectsAndCancellationReleasesSlot() {
         var config = publicConfig(Map.of("node", URI.create("http://127.0.0.1:8000")),
                 List.of(route("orders", "/api/orders", List.of("node"))));
-        var filter = new AdmissionFilter(config);
+        var registry = new SimpleMeterRegistry();
+        var filter = new AdmissionFilter(config, new GatewayMetrics(registry));
         var busy = new ArrayList<Disposable>();
         try {
             for (int i = 0; i < config.limits().maxInFlight(); i++) {
@@ -31,6 +33,8 @@ class AdmissionFilterTest {
             var overloaded = exchange();
             filter.filter(overloaded, ignored -> Mono.error(new AssertionError("Invoked at full capacity"))).block();
             assertThat(overloaded.getResponse().getStatusCode()).isEqualTo(HttpStatus.SERVICE_UNAVAILABLE);
+            assertThat(registry.get("gateflow.request").tags("route", "admission", "outcome", "503").timer().count())
+                    .isEqualTo(1);
             busy.removeLast().dispose();
             var admitted = exchange();
             filter.filter(admitted, inner -> {
