@@ -1,0 +1,112 @@
+{{- if .Values.redis.bundled }}
+{{- if or .Values.redis.tls .Values.redis.auth (ne (int .Values.redis.port) 6379) }}
+{{- fail "bundled Redis is a development fixture on port 6379 without TLS or authentication" }}
+{{- end }}
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "gateflow.fullname" . }}-redis
+spec:
+  replicas: 1
+  strategy: {type: Recreate}
+  selector:
+    matchLabels:
+      {{- include "gateflow.labels" . | nindent 6 }}
+      app.kubernetes.io/component: redis
+  template:
+    metadata:
+      labels:
+        {{- include "gateflow.labels" . | nindent 8 }}
+        app.kubernetes.io/component: redis
+    spec:
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        runAsGroup: 10001
+        fsGroup: 10001
+        seccompProfile: {type: RuntimeDefault}
+      containers:
+        - name: redis
+          image: {{ .Values.redis.image | quote }}
+          args: [redis-server, --save, "", --appendonly, "no", --maxmemory, 64mb, --maxmemory-policy, noeviction]
+          securityContext:
+            {{- include "gateflow.secureContainer" . | nindent 12 }}
+          ports: [{name: redis, containerPort: 6379}]
+          readinessProbe:
+            exec: {command: [redis-cli, ping]}
+            periodSeconds: 2
+          livenessProbe:
+            exec: {command: [redis-cli, ping]}
+            periodSeconds: 10
+          resources:
+            requests: {cpu: 40m, memory: 48Mi}
+            limits: {cpu: 500m, memory: 128Mi}
+          volumeMounts: [{name: data, mountPath: /data}]
+      volumes: [{name: data, emptyDir: {sizeLimit: 32Mi}}]
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ include "gateflow.fullname" . }}-redis
+spec:
+  selector:
+    {{- include "gateflow.labels" . | nindent 4 }}
+    app.kubernetes.io/component: redis
+  ports: [{name: redis, port: 6379, targetPort: redis}]
+---
+{{- end }}
+{{- if .Values.upstreams.bundled }}
+{{- range $letter := list "a" "b" }}
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "gateflow.fullname" $ }}-upstream-{{ $letter }}
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      {{- include "gateflow.labels" $ | nindent 6 }}
+      app.kubernetes.io/component: upstream
+      gateflow.io/backend: {{ $letter }}
+  template:
+    metadata:
+      labels:
+        {{- include "gateflow.labels" $ | nindent 8 }}
+        app.kubernetes.io/component: upstream
+        gateflow.io/backend: {{ $letter }}
+    spec:
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        runAsGroup: 10001
+        seccompProfile: {type: RuntimeDefault}
+      containers:
+        - name: upstream
+          image: {{ $.Values.upstreams.image | quote }}
+          imagePullPolicy: IfNotPresent
+          env: [{name: UPSTREAM_NAME, value: upstream-{{ $letter }}}]
+          securityContext:
+            {{- include "gateflow.secureContainer" $ | nindent 12 }}
+          ports: [{name: http, containerPort: 8000}]
+          readinessProbe:
+            httpGet: {path: /health, port: http}
+            periodSeconds: 2
+          resources:
+            requests: {cpu: 30m, memory: 24Mi}
+            limits: {cpu: 500m, memory: 96Mi}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ include "gateflow.fullname" $ }}-upstream-{{ $letter }}
+spec:
+  selector:
+    {{- include "gateflow.labels" $ | nindent 4 }}
+    app.kubernetes.io/component: upstream
+    gateflow.io/backend: {{ $letter }}
+  ports: [{name: http, port: 8000, targetPort: http}]
+---
+{{- end }}
+{{- end }}

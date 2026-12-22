@@ -1,0 +1,10 @@
+replicas: 2
+resources:
+  requests: {cpu: 150m, memory: 256Mi}
+  limits: {cpu: "1", memory: 640Mi}
+autoscaling:
+  enabled: true
+  minReplicas: 2
+  maxReplicas: 5
+  cpuTarget: 65
+  scaleDownSeconds: 120

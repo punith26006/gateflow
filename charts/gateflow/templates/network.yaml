@@ -1,0 +1,134 @@
+{{- if .Values.networkPolicy.enabled }}
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: {{ include "gateflow.fullname" . }}-gateway
+spec:
+  podSelector:
+    matchLabels:
+      {{- include "gateflow.labels" . | nindent 6 }}
+      app.kubernetes.io/component: gateway
+  policyTypes: [Ingress, Egress]
+  ingress:
+    - from:
+        - podSelector:
+            matchLabels: {gateflow-access: {{ .Values.networkPolicy.clientLabel | quote }}}
+          {{- with .Values.networkPolicy.clientNamespace }}
+          namespaceSelector:
+            matchLabels: {kubernetes.io/metadata.name: {{ . | quote }}}
+          {{- end }}
+      ports: [{protocol: TCP, port: 8080}]
+    {{- if .Values.observability.enabled }}
+    - from:
+        - podSelector:
+            matchLabels:
+              {{- include "gateflow.labels" . | nindent 14 }}
+              app.kubernetes.io/component: prometheus
+      ports: [{protocol: TCP, port: 9091}]
+    {{- end }}
+  egress:
+    - to:
+        - namespaceSelector:
+            matchLabels: {kubernetes.io/metadata.name: kube-system}
+          podSelector:
+            matchLabels: {k8s-app: kube-dns}
+      ports: [{protocol: UDP, port: 53}, {protocol: TCP, port: 53}]
+    {{- if .Values.redis.bundled }}
+    - to:
+        - podSelector:
+            matchLabels:
+              {{- include "gateflow.labels" . | nindent 14 }}
+              app.kubernetes.io/component: redis
+      ports: [{protocol: TCP, port: 6379}]
+    {{- end }}
+    {{- if .Values.upstreams.bundled }}
+    - to:
+        - podSelector:
+            matchLabels:
+              {{- include "gateflow.labels" . | nindent 14 }}
+              app.kubernetes.io/component: upstream
+      ports: [{protocol: TCP, port: 8000}]
+    {{- end }}
+    {{- if and .Values.control.enabled .Values.observability.enabled }}
+    - to:
+        - podSelector:
+            matchLabels:
+              {{- include "gateflow.labels" . | nindent 14 }}
+              app.kubernetes.io/component: prometheus
+      ports: [{protocol: TCP, port: 9090}]
+    {{- end }}
+    {{- range .Values.networkPolicy.externalEgress }}
+    - to: [{ipBlock: {cidr: {{ .cidr | quote }}}}]
+      ports: [{protocol: TCP, port: {{ .port }}}]
+    {{- end }}
+---
+{{- $fixtures := dict }}
+{{- if .Values.redis.bundled }}{{- $_ := set $fixtures "redis" 6379 }}{{- end }}
+{{- if .Values.upstreams.bundled }}{{- $_ := set $fixtures "upstream" 8000 }}{{- end }}
+{{- range $component, $port := $fixtures }}
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: {{ include "gateflow.fullname" $ }}-{{ $component }}
+spec:
+  podSelector:
+    matchLabels:
+      {{- include "gateflow.labels" $ | nindent 6 }}
+      app.kubernetes.io/component: {{ $component }}
+  policyTypes: [Ingress, Egress]
+  ingress:
+    - from:
+        - podSelector:
+            matchLabels:
+              {{- include "gateflow.labels" $ | nindent 14 }}
+              app.kubernetes.io/component: gateway
+      ports: [{protocol: TCP, port: {{ $port }}}]
+  egress: []
+---
+{{- end }}
+{{- end }}
+{{- if and .Values.networkPolicy.enabled .Values.observability.enabled }}
+{{- range $component := list "prometheus" "grafana" }}
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: {{ include "gateflow.fullname" $ }}-{{ $component }}
+spec:
+  podSelector:
+    matchLabels:
+      {{- include "gateflow.labels" $ | nindent 6 }}
+      app.kubernetes.io/component: {{ $component }}
+  policyTypes: [Ingress, Egress]
+  {{- if eq $component "prometheus" }}
+  ingress:
+    - from:
+        - podSelector:
+            matchLabels:
+              {{- include "gateflow.labels" $ | nindent 14 }}
+              app.kubernetes.io/component: grafana
+        {{- if $.Values.control.enabled }}
+        - podSelector:
+            matchLabels:
+              {{- include "gateflow.labels" $ | nindent 14 }}
+              app.kubernetes.io/component: gateway
+        {{- end }}
+      ports: [{protocol: TCP, port: 9090}]
+  {{- else }}
+  ingress: []
+  {{- end }}
+  egress:
+    - to:
+        - namespaceSelector:
+            matchLabels: {kubernetes.io/metadata.name: kube-system}
+          podSelector:
+            matchLabels: {k8s-app: kube-dns}
+      ports: [{protocol: UDP, port: 53}, {protocol: TCP, port: 53}]
+    - to:
+        - podSelector:
+            matchLabels:
+              {{- include "gateflow.labels" $ | nindent 14 }}
+              app.kubernetes.io/component: {{ ternary "gateway" "prometheus" (eq $component "prometheus") }}
+      ports: [{protocol: TCP, port: {{ ternary 9091 9090 (eq $component "prometheus") }}}]
+---
+{{- end }}
+{{- end }}

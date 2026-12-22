@@ -1,0 +1,126 @@
+{{- if .Values.observability.enabled }}
+{{- $fullname := include "gateflow.fullname" . }}
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ $fullname }}-prometheus
+data:
+  prometheus.yml: |
+    global:
+      scrape_interval: 5s
+      scrape_timeout: 3s
+    scrape_configs:
+      - job_name: gateflow
+        metrics_path: /actuator/prometheus
+        dns_sd_configs:
+          - names: [{{ $fullname }}-metrics.{{ .Release.Namespace }}.svc.cluster.local]
+            type: A
+            port: 9091
+            refresh_interval: 5s
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ $fullname }}-grafana
+data:
+  datasource.yaml: |
+    apiVersion: 1
+    datasources:
+      - name: GateFlow Prometheus
+        uid: gateflow
+        type: prometheus
+        access: proxy
+        url: http://{{ $fullname }}-prometheus:9090
+        isDefault: true
+        editable: false
+  dashboards.yaml: |
+    apiVersion: 1
+    providers:
+      - name: GateFlow
+        type: file
+        disableDeletion: true
+        allowUiUpdates: false
+        options:
+          path: /var/lib/gateflow-dashboards
+  gateflow.json: |
+    {{- .Files.Get "dashboards/gateflow.json" | nindent 4 }}
+---
+{{- range $component := list "prometheus" "grafana" }}
+{{- $isPrometheus := eq $component "prometheus" }}
+{{- $port := ternary 9090 3000 $isPrometheus }}
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ $fullname }}-{{ $component }}
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      {{- include "gateflow.labels" $ | nindent 6 }}
+      app.kubernetes.io/component: {{ $component }}
+  template:
+    metadata:
+      labels:
+        {{- include "gateflow.labels" $ | nindent 8 }}
+        app.kubernetes.io/component: {{ $component }}
+    spec:
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: {{ ternary 65534 472 $isPrometheus }}
+        runAsGroup: {{ ternary 65534 472 $isPrometheus }}
+        fsGroup: {{ ternary 65534 472 $isPrometheus }}
+        seccompProfile: {type: RuntimeDefault}
+      containers:
+        - name: {{ $component }}
+          image: {{ ternary $.Values.observability.prometheusImage $.Values.observability.grafanaImage $isPrometheus | quote }}
+          securityContext:
+            {{- include "gateflow.secureContainer" $ | nindent 12 }}
+          ports: [{name: http, containerPort: {{ $port }}}]
+          readinessProbe:
+            httpGet: {path: {{ ternary "/-/ready" "/api/health" $isPrometheus }}, port: http}
+            periodSeconds: 5
+          resources:
+            requests: {cpu: 40m, memory: 80Mi}
+            limits: {cpu: 500m, memory: 384Mi}
+          {{- if $isPrometheus }}
+          args: [--config.file=/config/prometheus.yml, --storage.tsdb.path=/prometheus, --storage.tsdb.retention.time=1d, --storage.tsdb.retention.size=128MB]
+          volumeMounts:
+            - {name: config, mountPath: /config, readOnly: true}
+            - {name: storage, mountPath: /prometheus}
+          {{- else }}
+          env:
+            - {name: GF_AUTH_ANONYMOUS_ENABLED, value: "false"}
+            - {name: GF_USERS_ALLOW_SIGN_UP, value: "false"}
+            - {name: GF_ANALYTICS_REPORTING_ENABLED, value: "false"}
+            - {name: GF_ANALYTICS_CHECK_FOR_UPDATES, value: "false"}
+            - {name: GF_ANALYTICS_CHECK_FOR_PLUGIN_UPDATES, value: "false"}
+            - name: GF_SECURITY_ADMIN_PASSWORD
+              valueFrom:
+                secretKeyRef: {name: {{ $.Values.existingSecret | quote }}, key: grafana-admin-password}
+          volumeMounts:
+            - {name: config, mountPath: /etc/grafana/provisioning/datasources/gateflow.yaml, subPath: datasource.yaml, readOnly: true}
+            - {name: config, mountPath: /etc/grafana/provisioning/dashboards/gateflow.yaml, subPath: dashboards.yaml, readOnly: true}
+            - {name: config, mountPath: /var/lib/gateflow-dashboards/gateflow.json, subPath: gateflow.json, readOnly: true}
+            - {name: storage, mountPath: /var/lib/grafana}
+            - {name: tmp, mountPath: /tmp}
+          {{- end }}
+      volumes:
+        - {name: config, configMap: {name: {{ $fullname }}-{{ $component }}}}
+        - {name: storage, emptyDir: {sizeLimit: 256Mi}}
+        {{- if not $isPrometheus }}
+        - {name: tmp, emptyDir: {sizeLimit: 32Mi}}
+        {{- end }}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ $fullname }}-{{ $component }}
+spec:
+  selector:
+    {{- include "gateflow.labels" $ | nindent 4 }}
+    app.kubernetes.io/component: {{ $component }}
+  ports: [{name: http, port: {{ $port }}, targetPort: http}]
+---
+{{- end }}
+{{- end }}

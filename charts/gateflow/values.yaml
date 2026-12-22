@@ -1,0 +1,48 @@
+replicas: 2
+image:
+  reference: gateflow-gateway:kind
+  pullPolicy: IfNotPresent
+existingSecret: gateflow-credentials
+quotaNamespace: gateflow
+resources:
+  requests: {cpu: 100m, memory: 192Mi}
+  limits: {cpu: "1", memory: 512Mi}
+autoscaling:
+  enabled: false
+  minReplicas: 2
+  maxReplicas: 5
+  cpuTarget: 65
+  scaleDownSeconds: 60
+disruptionBudget:
+  enabled: true
+  maxUnavailable: 1
+redis:
+  bundled: true
+  address: ""
+  port: 6379
+  tls: false
+  auth: false
+  image: redis:7.4-alpine@sha256:7f7d30b7fdd09467bac58198a1f166dd69789d348d4fe859cccb20e0cf287fbe
+upstreams:
+  bundled: true
+  image: gateflow-upstream:kind
+  a: ""
+  b: ""
+control:
+  enabled: false
+  databaseUrl: ""
+  prometheusUrl: ""
+networkPolicy:
+  enabled: true
+  clientNamespace: ""
+  clientLabel: data
+  externalEgress: []
+observability:
+  enabled: true
+  prometheusImage: prom/prometheus:v3.11.1@sha256:759ea6db49103737f2a6f420b0d1632062d8ad99dec086c76db605fd0bf23e15
+  grafanaImage: grafana/grafana:13.0.1@sha256:0f86bada30d65ef9d0183b90c1e2682ac92d53d95da8bed322b984ea78a4a73a
+ingress:
+  enabled: false
+  className: ""
+  host: ""
+  tlsSecret: ""

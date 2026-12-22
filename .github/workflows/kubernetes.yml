@@ -1,0 +1,88 @@
+name: GateFlow Kubernetes preflight
+
+on:
+  pull_request:
+    paths: [charts/**, k8s/**, infra/terraform/**, src/**, Dockerfile, pom.xml, .github/workflows/kubernetes.yml]
+  push:
+    branches: [main]
+    paths: [charts/**, k8s/**, infra/terraform/**, src/**, Dockerfile, pom.xml, .github/workflows/kubernetes.yml]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  preflight:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      TF_IN_AUTOMATION: "1"
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Install pinned validation tools
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP"
+          mkdir -p gateflow-bin
+          curl -fsSLO https://get.helm.sh/helm-v3.22.2-linux-amd64.tar.gz
+          curl -fsSLO https://get.helm.sh/helm-v3.22.2-linux-amd64.tar.gz.sha256sum
+          printf '%s  %s\n' "$(awk '{print $1; exit}' helm-v3.22.2-linux-amd64.tar.gz.sha256sum)" \
+            helm-v3.22.2-linux-amd64.tar.gz | sha256sum -c -
+          tar -xzf helm-v3.22.2-linux-amd64.tar.gz
+          install linux-amd64/helm gateflow-bin/helm
+          base=https://releases.hashicorp.com/terraform/1.14.3
+          curl -fsSLO "$base/terraform_1.14.3_linux_amd64.zip"
+          curl -fsSLO "$base/terraform_1.14.3_SHA256SUMS"
+          grep ' terraform_1.14.3_linux_amd64.zip$' terraform_1.14.3_SHA256SUMS | sha256sum -c -
+          unzip -j terraform_1.14.3_linux_amd64.zip terraform -d gateflow-bin
+          printf '%s\n' "$RUNNER_TEMP/gateflow-bin" >> "$GITHUB_PATH"
+      - name: Validate Helm and Terraform
+        run: |
+          helm lint charts/gateflow --strict -f charts/gateflow/profiles/development.yaml
+          helm lint charts/gateflow --strict -f charts/gateflow/profiles/staging.yaml
+          helm lint charts/gateflow --strict -f charts/gateflow/profiles/production.yaml \
+            --set image.reference=registry.example.invalid/gateway:reviewed \
+            --set redis.address=redis.example.invalid --set upstreams.a=https://a.example.invalid:443 \
+            --set upstreams.b=https://b.example.invalid:443
+          terraform -chdir=infra/terraform/digitalocean fmt -check
+          terraform -chdir=infra/terraform/digitalocean init -backend=false -input=false
+          terraform -chdir=infra/terraform/digitalocean validate
+          python3 -m compileall -q k8s
+      - name: Build the tested runtime image
+        id: runtime
+        run: docker build --target production -t gateflow-gateway:kind .
+      - name: Verify on a disposable local kind cluster
+        if: github.event_name == 'workflow_dispatch'
+        run: |
+          set -euo pipefail
+          mkdir -p .local/kube-tools
+          release=https://github.com/kubernetes-sigs/kind/releases/download/v0.33.0
+          curl -fsSL "$release/kind-linux-amd64" -o "$RUNNER_TEMP/kind-linux-amd64"
+          curl -fsSL "$release/kind-linux-amd64.sha256sum" -o "$RUNNER_TEMP/kind-linux-amd64.sha256sum"
+          (cd "$RUNNER_TEMP" && sha256sum -c kind-linux-amd64.sha256sum)
+          kind="$RUNNER_TEMP/kind-linux-amd64"
+          chmod +x "$kind"
+          trap '"$kind" delete cluster --name gateflow-ci --kubeconfig .local/kube-tools/kubeconfig' EXIT
+          "$kind" create cluster --name gateflow-ci --kubeconfig .local/kube-tools/kubeconfig \
+            --image kindest/node:v1.36.4@sha256:099e049362a1526b2db71494e1947aae99bd16290d7c895f2b7ea312e3cbfaed
+          docker build -f k8s/upstream.Dockerfile -t gateflow-upstream:kind .
+          "$kind" load docker-image gateflow-gateway:kind gateflow-upstream:kind --name gateflow-ci
+          python3 k8s/lab.py --kubeconfig .local/kube-tools/kubeconfig install
+          kubectl --kubeconfig .local/kube-tools/kubeconfig -n gateflow-lab delete hpa sde-gateflow
+          kubectl --kubeconfig .local/kube-tools/kubeconfig -n gateflow-lab scale deployment/sde-gateflow --replicas=2
+          kubectl --kubeconfig .local/kube-tools/kubeconfig -n gateflow-lab rollout status deployment/sde-gateflow --timeout=120s
+          python3 k8s/lab.py --kubeconfig .local/kube-tools/kubeconfig verify
+      - name: Scan runtime libraries and operating system
+        if: always() && steps.runtime.outcome == 'success'
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP"
+          release=https://github.com/aquasecurity/trivy/releases/download/v0.77.0
+          curl -fsSLO "$release/trivy_0.77.0_Linux-64bit.tar.gz"
+          curl -fsSLO "$release/trivy_0.77.0_checksums.txt"
+          grep ' trivy_0.77.0_Linux-64bit.tar.gz$' trivy_0.77.0_checksums.txt | sha256sum -c -
+          tar -xzf trivy_0.77.0_Linux-64bit.tar.gz trivy
+          ./trivy image --image-src docker --no-progress --scanners vuln --timeout 8m \
+            --severity HIGH,CRITICAL --exit-code 1 gateflow-gateway:kind

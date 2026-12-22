@@ -1,0 +1,137 @@
+{{- if and .Values.autoscaling.enabled (lt (int .Values.autoscaling.maxReplicas) (int .Values.autoscaling.minReplicas)) -}}
+{{- fail "autoscaling.maxReplicas must be at least minReplicas" -}}
+{{- end }}
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ include "gateflow.fullname" . }}
+data:
+  GATEFLOW_BIND: "0.0.0.0"
+  GATEFLOW_MANAGEMENT_BIND: "0.0.0.0"
+  REDIS_HOST: {{ include "gateflow.redisAddress" . | quote }}
+  REDIS_PORT: {{ .Values.redis.port | quote }}
+  SPRING_DATA_REDIS_SSL_ENABLED: {{ .Values.redis.tls | quote }}
+  UPSTREAM_A: {{ include "gateflow.upstream" (list . "a") | quote }}
+  UPSTREAM_B: {{ include "gateflow.upstream" (list . "b") | quote }}
+  GATEFLOW_QUOTA_NAMESPACE: {{ .Values.quotaNamespace | quote }}
+  GATEFLOW_UPSTREAM_PROBE_PATH: /health
+  JAVA_TOOL_OPTIONS: "-XX:ActiveProcessorCount=2 -XX:MaxRAMPercentage=55"
+  {{- if .Values.control.enabled }}
+  SPRING_PROFILES_ACTIVE: control
+  GATEFLOW_DB_URL: {{ required "control.databaseUrl is required when control is enabled" .Values.control.databaseUrl | quote }}
+  GATEFLOW_PROMETHEUS_URL: {{ required "control.prometheusUrl is required when control is enabled" .Values.control.prometheusUrl | quote }}
+  {{- end }}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "gateflow.fullname" . }}
+  labels:
+    {{- include "gateflow.labels" . | nindent 4 }}
+    app.kubernetes.io/component: gateway
+spec:
+  {{- if not .Values.autoscaling.enabled }}
+  replicas: {{ .Values.replicas }}
+  {{- end }}
+  revisionHistoryLimit: 5
+  progressDeadlineSeconds: 240
+  minReadySeconds: 3
+  selector:
+    matchLabels:
+      {{- include "gateflow.labels" . | nindent 6 }}
+      app.kubernetes.io/component: gateway
+  strategy:
+    type: RollingUpdate
+    rollingUpdate: {maxUnavailable: 0, maxSurge: 1}
+  template:
+    metadata:
+      labels:
+        {{- include "gateflow.labels" . | nindent 8 }}
+        app.kubernetes.io/component: gateway
+      annotations:
+        gateflow.io/config-revision: {{ dict "redis" .Values.redis "upstreams" .Values.upstreams "quotaNamespace" .Values.quotaNamespace "control" .Values.control | toJson | sha256sum | quote }}
+    spec:
+      automountServiceAccountToken: false
+      terminationGracePeriodSeconds: 30
+      topologySpreadConstraints:
+        - maxSkew: 1
+          topologyKey: kubernetes.io/hostname
+          whenUnsatisfiable: ScheduleAnyway
+          labelSelector:
+            matchLabels:
+              {{- include "gateflow.labels" . | nindent 14 }}
+              app.kubernetes.io/component: gateway
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        runAsGroup: 10001
+        fsGroup: 10001
+        seccompProfile: {type: RuntimeDefault}
+      containers:
+        - name: gateway
+          image: {{ required "image.reference must point to a built gateway image" .Values.image.reference | quote }}
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          securityContext:
+            {{- include "gateflow.secureContainer" . | nindent 12 }}
+          ports:
+            - {name: http, containerPort: 8080}
+            - {name: metrics, containerPort: 9091}
+          envFrom:
+            - configMapRef: {name: {{ include "gateflow.fullname" . }}}
+          env:
+            {{- $secrets := dict "GATEFLOW_API_KEY_SHA256" "api-key-sha256" "GATEFLOW_JWT_SECRET_BASE64" "jwt-secret-base64" }}
+            {{- if .Values.redis.auth }}
+            {{- $_ := set $secrets "SPRING_DATA_REDIS_PASSWORD" "redis-password" }}
+            {{- end }}
+            {{- if .Values.control.enabled }}
+            {{- $_ := set $secrets "GATEFLOW_ADMIN_SHA256" "admin-sha256" }}
+            {{- $_ := set $secrets "GATEFLOW_DB_PASSWORD" "database-password" }}
+            {{- end }}
+            {{- range $name, $key := $secrets }}
+            - name: {{ $name }}
+              valueFrom:
+                secretKeyRef: {name: {{ $.Values.existingSecret | quote }}, key: {{ $key }}}
+            {{- end }}
+          startupProbe:
+            httpGet: {path: /actuator/health/liveness, port: metrics}
+            periodSeconds: 2
+            failureThreshold: 40
+          livenessProbe:
+            httpGet: {path: /actuator/health/liveness, port: metrics}
+            periodSeconds: 10
+            timeoutSeconds: 2
+          readinessProbe:
+            httpGet: {path: /actuator/health/readiness, port: metrics}
+            periodSeconds: 2
+            timeoutSeconds: 2
+            failureThreshold: 2
+          lifecycle:
+            preStop:
+              exec: {command: [sleep, "5"]}
+          resources:
+            {{- toYaml .Values.resources | nindent 12 }}
+          volumeMounts: [{name: tmp, mountPath: /tmp}]
+      volumes: [{name: tmp, emptyDir: {sizeLimit: 48Mi}}]
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ include "gateflow.fullname" . }}
+spec:
+  selector:
+    {{- include "gateflow.labels" . | nindent 4 }}
+    app.kubernetes.io/component: gateway
+  ports:
+    - {name: http, port: 8080, targetPort: http}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ include "gateflow.fullname" . }}-metrics
+spec:
+  clusterIP: None
+  selector:
+    {{- include "gateflow.labels" . | nindent 4 }}
+    app.kubernetes.io/component: gateway
+  ports:
+    - {name: metrics, port: 9091, targetPort: metrics}
