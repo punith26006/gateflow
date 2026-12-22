@@ -83,7 +83,7 @@ class GatewayHandler {
                     HttpHeaders outbound = ProxyHeaders.request(incoming, identity);
                     return readBody(request).flatMap(body -> proxy.forward(route,
                                     new ProxyClient.Request(request.method(), target, outbound, body)))
-                            .flatMap(GatewayHandler::toResponse);
+                            .flatMap(reply -> toResponse(reply, identity.verified()));
                 }))
                 .switchIfEmpty(Mono.defer(() -> error(401, "unauthorized", HttpHeaders.WWW_AUTHENTICATE,
                         route.auth() == GatewayConfig.AuthMode.API_KEY ? "ApiKey" : "Bearer")))
@@ -108,8 +108,11 @@ class GatewayHandler {
                 }).defaultIfEmpty(EMPTY);
     }
 
-    private static Mono<ServerResponse> toResponse(ProxyClient.Reply reply) {
+    private static Mono<ServerResponse> toResponse(ProxyClient.Reply reply, boolean authenticated) {
         var builder = ServerResponse.status(reply.status()).headers(headers -> headers.addAll(reply.headers()));
+        if (authenticated) {
+            builder.headers(headers -> headers.setCacheControl("no-store"));
+        }
         if (reply.body().length == 0) {
             return builder.build();
         }

@@ -1,0 +1,94 @@
+name: gateflow
+
+x-gateway: &gateway
+  image: gateflow-local:0.1.0
+  init: true
+  depends_on:
+    redis:
+      condition: service_healthy
+    upstream-a:
+      condition: service_healthy
+    upstream-b:
+      condition: service_healthy
+  environment:
+    GATEFLOW_BIND: 0.0.0.0
+    GATEFLOW_MANAGEMENT_BIND: 0.0.0.0
+    GATEFLOW_API_KEY_SHA256: ${GATEFLOW_API_KEY_SHA256:?Generate local demo credentials}
+    GATEFLOW_JWT_SECRET_BASE64: ${GATEFLOW_JWT_SECRET_BASE64:?Generate local demo credentials}
+    REDIS_HOST: redis
+    UPSTREAM_A: http://upstream-a:8000
+    UPSTREAM_B: http://upstream-b:8000
+    JAVA_TOOL_OPTIONS: -XX:ActiveProcessorCount=4 -XX:MaxRAMPercentage=55
+  healthcheck:
+    test: ["CMD", "curl", "-fsS", "--max-time", "2", "http://127.0.0.1:9091/actuator/health/readiness"]
+    interval: 3s
+    timeout: 3s
+    retries: 15
+    start_period: 15s
+  read_only: true
+  tmpfs: ["/tmp"]
+  security_opt: ["no-new-privileges:true"]
+  cap_drop: [ALL]
+  mem_limit: 512m
+  pids_limit: 128
+  networks: [edge, backend]
+
+x-upstream: &upstream
+  image: python:3.13-alpine@sha256:2dafa4c95926379dcc636436837cce19e084c7c42cf65f141e011529febca06e
+  command: ["python", "-B", "/demo/server.py"]
+  user: "10001:10001"
+  volumes:
+    - ./demo/upstreams/server.py:/demo/server.py:ro
+  healthcheck:
+    test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health', timeout=2).close()"]
+    interval: 3s
+    timeout: 3s
+    retries: 10
+  read_only: true
+  security_opt: ["no-new-privileges:true"]
+  cap_drop: [ALL]
+  mem_limit: 96m
+  pids_limit: 160
+  networks: [backend]
+
+services:
+  redis:
+    image: redis:7.4-alpine@sha256:7f7d30b7fdd09467bac58198a1f166dd69789d348d4fe859cccb20e0cf287fbe
+    command: ["redis-server", "--save", "", "--appendonly", "no", "--maxmemory", "64mb", "--maxmemory-policy", "noeviction"]
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 3s
+      timeout: 2s
+      retries: 10
+    read_only: true
+    tmpfs: ["/data"]
+    mem_limit: 128m
+    pids_limit: 64
+    networks: [backend]
+  upstream-a:
+    <<: *upstream
+    environment:
+      UPSTREAM_NAME: upstream-a
+  upstream-b:
+    <<: *upstream
+    environment:
+      UPSTREAM_NAME: upstream-b
+  gateway-a:
+    <<: *gateway
+    build:
+      context: .
+      target: runtime
+    ports:
+      - "127.0.0.1:${GATEFLOW_A_PORT:-8080}:8080"
+      - "127.0.0.1:${GATEFLOW_A_MGMT:-9091}:9091"
+  gateway-b:
+    <<: *gateway
+    pull_policy: never
+    ports:
+      - "127.0.0.1:${GATEFLOW_B_PORT:-8081}:8080"
+      - "127.0.0.1:${GATEFLOW_B_MGMT:-9092}:9091"
+
+networks:
+  edge: {}
+  backend:
+    internal: true

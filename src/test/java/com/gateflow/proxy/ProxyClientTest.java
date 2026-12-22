@@ -92,26 +92,32 @@ class ProxyClientTest {
     @Test
     void timeoutsAreBoundedAndMutationIsNotRetried() {
         Route route = route("orders", "/api/orders", List.of("first", "second"));
-        ProxyClient client = client(route);
+        Route warmup = route("warmup", "/warmup", List.of("first"));
+        ProxyClient client = client(route, warmup);
+        assertThat(forward(client, warmup, HttpMethod.GET, "/warmup", new byte[0]).status().value()).isEqualTo(200);
+        int callsBeforeTimeout = firstCalls.get();
         long start = System.nanoTime();
         StepVerifier.create(client.forward(route, request(HttpMethod.POST, "/api/orders/slow", new byte[] {2})))
                 .expectErrorSatisfies(error -> assertThat(error).isInstanceOfSatisfying(ProxyClient.Failed.class,
                         failure -> assertThat(failure.status).isEqualTo(504)))
                 .verify(Duration.ofSeconds(3));
         assertThat(Duration.ofNanos(System.nanoTime() - start)).isLessThan(Duration.ofSeconds(2));
-        assertThat(firstCalls.get()).isEqualTo(1);
+        assertThat(firstCalls.get()).isEqualTo(callsBeforeTimeout + 1);
         assertThat(secondCalls.get()).isZero();
     }
 
     @Test
     void transportCloseAfterMutationBodyDoesNotTriggerAnImplicitRetry() {
         Route route = route("orders", "/api/orders", List.of("first", "second"));
-        ProxyClient client = client(route);
+        Route warmup = route("warmup", "/warmup", List.of("first"));
+        ProxyClient client = client(route, warmup);
+        assertThat(forward(client, warmup, HttpMethod.GET, "/warmup", new byte[0]).status().value()).isEqualTo(200);
+        int callsBeforeClose = firstCalls.get();
         StepVerifier.create(client.forward(route, request(HttpMethod.POST, "/api/orders/dropped", new byte[] {2})))
                 .expectErrorSatisfies(error -> assertThat(error).isInstanceOfSatisfying(ProxyClient.Failed.class,
                         failure -> assertThat(failure.status).isEqualTo(502)))
                 .verify(Duration.ofSeconds(3));
-        assertThat(firstCalls.get()).isEqualTo(1);
+        assertThat(firstCalls.get()).isEqualTo(callsBeforeClose + 1);
         assertThat(secondCalls.get()).isZero();
     }
 
