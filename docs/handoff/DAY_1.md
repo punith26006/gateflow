@@ -13,9 +13,21 @@ December 22, 2026, IST. The final schedule brings gateway, quota, resilience, ob
 | Advanced | 3/3 | Live route revisions, reactive PostgreSQL control plane and browser-tested dashboard |
 | Testing and delivery | 10/12 | JUnit, Redis Testcontainers, concurrency, defensive security, failure tests, diagrams, docs, interview, resume and demo |
 
-**39/41 verified.** The GitHub Actions workflow is implemented. It passed Actionlint and its build and test commands passed locally. GitHub runner execution remains unverified. Public repository publication awaits explicit approval, the destination GitHub owner and repository name, and a license decision. The local branch is `main`. Additional spending was ₹0.
+**39/41 verified.** The GitHub Actions workflow is implemented. It passed Actionlint and its build and test commands passed locally. GitHub runner execution remains unverified. Public publication, the destination, and the MIT license were approved. Hosted CI and remote visibility are awaiting verification. The local branch is `main`. Additional spending was ₹0.
 
 Day 1 verifies the functional security contract for the local deployment. The broader independent audit still has limits documented in the [security review](../security.md), including HTTP parser coverage and runtime image advisory coverage.
+
+## Public release review
+
+The owner approved the public release with the MIT license. The release candidate preserves the twelve original commit trees and uses the approved GitHub no-reply identity. The original local repository retains its original commits. Until remote visibility and hosted CI are verified, the count remains **39/41**.
+
+| Check | Result |
+| --- | --- |
+| Git history | The pre-review baseline `a3d114e` had 12 reachable commits and 322 distinct file blobs. The scan found no known generated credentials, common secret-token patterns, sensitive filenames, or private home and workspace paths in file contents. All 12 commits contain a personal email in author or committer metadata. A future public copy requires approved no-reply metadata while preserving the original local history. |
+| Environment exclusions | `git check-ignore` confirmed that `.env`, `.env.local`, `.env.production`, generated credentials, and build and browser output are ignored. The tracked `.env.example` leaves all five credential values blank. |
+| Portfolio presentation | README startup and documentation links were checked. All ten architecture and data diagrams rendered in Chromium. Reported metrics were recomputed from the 18 policy rows and 27 historical rows, including the 100-VU error rates. Both demo recordings and all three screenshots were inspected. The recordings show the local dashboard with masked sign-in, and their metadata contains no location or author field. |
+| License and bundled assets | The original GateFlow code and documentation use the approved [MIT license](../../LICENSE). The bundled Maven Wrapper scripts match Apache's checksummed 3.3.4 release templates after version substitution. Their [Apache 2.0 license](../../third-party/maven-wrapper/LICENSE) and [upstream notice](../../third-party/maven-wrapper/NOTICE) are included. The screenshots and silent recordings were made from the local demo. No third-party media is bundled with them. |
+| Hosted CI | Actionlint 1.7.12 passed again, and GitHub CLI authentication was available. Hosted success requires the actual run URL and job conclusions after approved publication. |
 
 ## Actual tests and live outcomes
 

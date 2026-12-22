@@ -97,3 +97,11 @@ For maintenance and interview practice, start with the [30-chapter learning guid
 GateFlow buffers bounded HTTP/1.1 payloads and keeps breaker state, least-connections counts, and optional response cache entries locally. The demo runs plaintext HTTP on localhost and uses one PostgreSQL primary and one ephemeral Redis primary. The dashboard shows both direct HTTP reachability probes and traffic-driven circuits. A production-facing deployment needs TLS and stricter network and database isolation. WebSocket, CONNECT, streaming responses and browser-session proxying are outside the supported contract.
 
 See [architecture and decisions](docs/architecture.md), [Day 1 test evidence](docs/evidence/2026-12-22.md), and the [Day 1 handoff](docs/handoff/DAY_1.md).
+
+## License
+
+GateFlow’s original code and documentation are licensed under the [MIT License](LICENSE).
+
+### Third-party notices
+
+The included Apache Maven Wrapper 3.3.4 launcher scripts retain their [Apache 2.0 license](third-party/maven-wrapper/LICENSE) and [upstream notice](third-party/maven-wrapper/NOTICE). Maven, npm, and the container registries supply the separately licensed dependencies and images at build or startup time.
