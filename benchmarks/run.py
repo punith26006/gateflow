@@ -1,0 +1,112 @@
+"""Run the isolated k6 benchmark matrix using Docker Compose."""
+
+import argparse
+from concurrent.futures import ThreadPoolExecutor
+import csv
+import json
+import os
+from pathlib import Path
+import platform
+import subprocess
+import sys
+import time
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT))
+from demo.manage import ENV_FILE, credentials
+
+TARGETS = {
+    "direct": "upstream-a:8000",
+    "single": "gateway-a:8080",
+    "dual": "gateway-a:8080,gateway-b:8080",
+}
+
+
+def matrix(output, clients, warm, steady, repeats, start):
+    credentials()
+    output.mkdir(parents=True, exist_ok=True)
+    env = os.environ | {"GATEFLOW_BENCH_OUTPUT": str(output)}
+    command = ["docker", "compose", "--project-directory", str(ROOT), "--project-name", "gateflow-bench",
+               "--env-file", str(ENV_FILE), "-f", "infra/compose.benchmark.yaml"]
+
+    def compose(*args, **options):
+        return subprocess.run(command + list(args), cwd=ROOT, env=env, check=True, **options)
+
+    metadata = {"platform": platform.platform(), "hostLogicalCpus": os.cpu_count(),
+                "startedUtc": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
+                "docker": subprocess.check_output(
+                    ["docker", "info", "--format", "{{.ServerVersion}} CPUs={{.NCPU}} RAM={{.MemTotal}}"],
+                    text=True).strip(),
+                "k6Image": subprocess.check_output(
+                    ["docker", "image", "inspect", "grafana/k6:1.7.1", "--format", "{{index .RepoDigests 0}}"],
+                    text=True).strip(),
+                "gatewayImage": subprocess.check_output(
+                    ["docker", "image", "inspect", "gateflow-local:0.1.0", "--format", "{{.Id}}"],
+                    text=True).strip()}
+    (output / "environment.json").write_text(json.dumps(metadata, indent=2) + "\n", encoding="utf-8")
+    if start:
+        compose("up", "-d", "--wait", "--wait-timeout", "90", "--no-build", "gateway-a", "gateway-b")
+    try:
+        for vus in clients:
+            for repeat in range(1, repeats + 1):
+                for topology, urls in TARGETS.items():
+                    name = f"{topology}-{vus:03d}vu-r{repeat}"
+                    result = output / (name + ".json")
+                    if result.exists():
+                        raise FileExistsError(result)
+                    print(f"Running {name} ({warm}s warm-up, {steady}s measured)", flush=True)
+                    with ThreadPoolExecutor(max_workers=1) as observer:
+                        resources = observer.submit(sample_resources, warm + steady / 2) if steady >= 30 else None
+                        compose("run", "--rm", "--no-deps", "-T",
+                                "-e", f"VUS={vus}", "-e", f"TARGETS={urls}",
+                                "-e", f"WARM_SECONDS={warm}", "-e", f"STEADY_SECONDS={steady}",
+                                "-e", f"TOPOLOGY={topology}", "-e", f"RESULT_NAME={name}", "k6",
+                                "run", "--quiet", "/scripts/run.js")
+                        if resources:
+                            (output / f"{name}.resources.json").write_text(
+                                json.dumps(resources.result(), indent=2) + "\n", encoding="utf-8")
+                    if not result.is_file():
+                        raise RuntimeError(f"No raw summary for {name}")
+                    write_summary(output)
+    finally:
+        if start:
+            compose("down")
+
+
+def write_summary(output):
+    fields = ["run", "topology", "vus", "requests", "successes", "429", "errors", "error_percent",
+              "rps", "success_rps", "p50_ms", "p95_ms", "p99_ms", "success_p95_ms"]
+    with (output / "summary.csv").open("w", newline="", encoding="utf-8") as target:
+        rows = csv.writer(target)
+        rows.writerow(fields)
+        for path in sorted(output.glob("*vu-r[0-9].json")):
+            result = json.loads(path.read_text(encoding="utf-8"))
+            meta, m = result["metadata"], result["metrics"]
+            count, ok, limited, errors = (m[metric]["values"]["count"] for metric in
+                                         ("steady_requests", "steady_successes", "steady_429", "steady_errors"))
+            assert count > 0 and count == ok + limited + errors
+            lat = m["steady_latency"]["values"]
+            ok_lat = m.get("steady_success_latency", {}).get("values", {})
+            rows.writerow([path.stem, meta["topology"], meta["vus"], count, ok, limited, errors,
+                           round(100 * errors / count, 3), round(count / meta["steadySeconds"], 2),
+                           round(ok / meta["steadySeconds"], 2), round(lat["med"], 3),
+                           round(lat["p(95)"], 3), round(lat["p(99)"], 3), ok_lat.get("p(95)")])
+
+
+def sample_resources(delay):
+    time.sleep(delay)
+    try:
+        output = subprocess.check_output(["docker", "stats", "--no-stream", "--format", "{{json .}}"],
+                                         text=True, timeout=8)
+        return [item for item in map(json.loads, output.splitlines()) if item["Name"].startswith("gateflow-bench-")]
+    except (OSError, subprocess.SubprocessError, ValueError):
+        return []
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("output", type=Path)
+    parser.add_argument("--quick", action="store_true")
+    args = parser.parse_args()
+    matrix(args.output.resolve(), [10] if args.quick else [10, 50, 100],
+           2 if args.quick else 10, 3 if args.quick else 30, 1 if args.quick else 3, True)

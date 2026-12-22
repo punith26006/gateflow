@@ -1,0 +1,11 @@
+gateflow:
+  quota-namespace: benchmark
+  routes:
+    - id: bench
+      prefix: /bench
+      methods: [GET]
+      auth: PUBLIC
+      upstreams: [upstream-a, upstream-b]
+      quota:
+        capacity: 1000000
+        refill-per-second: 100000

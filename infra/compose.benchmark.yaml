@@ -1,0 +1,76 @@
+name: gateflow-bench
+
+x-benchmark-gateway: &benchmark-gateway
+  image: gateflow-local:0.1.0
+  pull_policy: never
+  environment:
+    SPRING_CONFIG_ADDITIONAL_LOCATION: file:/benchmark/
+    GATEFLOW_BIND: 0.0.0.0
+    GATEFLOW_MANAGEMENT_BIND: 0.0.0.0
+    GATEFLOW_API_KEY_SHA256: ${GATEFLOW_API_KEY_SHA256:?Generate demo credentials}
+    GATEFLOW_JWT_SECRET_BASE64: ${GATEFLOW_JWT_SECRET_BASE64:?Generate demo credentials}
+    REDIS_HOST: redis
+    UPSTREAM_A: http://upstream-a:8000
+    UPSTREAM_B: http://upstream-b:8000
+    JAVA_TOOL_OPTIONS: -XX:ActiveProcessorCount=4 -XX:MaxRAMPercentage=55
+  volumes:
+    - ./benchmarks/application.yml:/benchmark/application.yml:ro
+  depends_on:
+    redis:
+      condition: service_healthy
+    upstream-a:
+      condition: service_healthy
+    upstream-b:
+      condition: service_healthy
+  healthcheck:
+    test: ["CMD", "curl", "-fsS", "--max-time", "2", "http://127.0.0.1:9091/actuator/health/readiness"]
+    interval: 3s
+    timeout: 3s
+    retries: 20
+  mem_limit: 512m
+  pids_limit: 128
+
+x-benchmark-upstream: &benchmark-upstream
+  image: python:3.13-alpine@sha256:2dafa4c95926379dcc636436837cce19e084c7c42cf65f141e011529febca06e
+  command: ["python", "-B", "/demo/server.py"]
+  volumes:
+    - ./demo/upstreams/server.py:/demo/server.py:ro
+  healthcheck:
+    test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health', timeout=2).close()"]
+    interval: 3s
+    timeout: 3s
+    retries: 10
+  mem_limit: 96m
+  pids_limit: 160
+
+services:
+  redis:
+    image: redis:7.4-alpine@sha256:7f7d30b7fdd09467bac58198a1f166dd69789d348d4fe859cccb20e0cf287fbe
+    command: ["redis-server", "--save", "", "--appendonly", "no", "--maxmemory", "64mb", "--maxmemory-policy", "noeviction"]
+    tmpfs: ["/data"]
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 3s
+      timeout: 2s
+      retries: 10
+    mem_limit: 128m
+  upstream-a:
+    <<: *benchmark-upstream
+    environment:
+      UPSTREAM_NAME: upstream-a
+  upstream-b:
+    <<: *benchmark-upstream
+    environment:
+      UPSTREAM_NAME: upstream-b
+  gateway-a: *benchmark-gateway
+  gateway-b: *benchmark-gateway
+  k6:
+    image: grafana/k6:1.7.1@sha256:4fd3a694926b064d3491d9b02b01cde886583c4931f1223816e3d9a7bdfa7e0f
+    volumes:
+      - ./benchmarks/run.js:/scripts/run.js:ro
+      - ${GATEFLOW_BENCH_OUTPUT:-./.local/benchmark}:/results
+    profiles: [benchmark]
+
+networks:
+  default:
+    internal: true

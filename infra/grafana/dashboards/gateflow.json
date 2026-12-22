@@ -1,0 +1,33 @@
+{
+  "uid": "gateflow",
+  "title": "GateFlow Operations",
+  "schemaVersion": 41,
+  "time": {"from": "now-15m", "to": "now"},
+  "refresh": "10s",
+  "panels": [
+    {
+      "id": 1, "title": "Requests per second", "type": "timeseries",
+      "datasource": {"type": "prometheus", "uid": "gateflow-prometheus"},
+      "gridPos": {"h": 8, "w": 12, "x": 0, "y": 0},
+      "targets": [{"refId": "A", "expr": "sum by (route) (rate(gateflow_request_seconds_count[1m]))", "legendFormat": "{{route}}"}]
+    },
+    {
+      "id": 2, "title": "Request p95 (seconds)", "type": "timeseries",
+      "datasource": {"type": "prometheus", "uid": "gateflow-prometheus"},
+      "gridPos": {"h": 8, "w": 12, "x": 12, "y": 0},
+      "targets": [{"refId": "A", "expr": "histogram_quantile(0.95, sum by (route, le) (rate(gateflow_request_seconds_bucket[1m])))", "legendFormat": "{{route}}"}]
+    },
+    {
+      "id": 3, "title": "Quota rejections and server errors", "type": "timeseries",
+      "datasource": {"type": "prometheus", "uid": "gateflow-prometheus"},
+      "gridPos": {"h": 8, "w": 12, "x": 0, "y": 8},
+      "targets": [{"refId": "A", "expr": "sum by (outcome) (increase(gateflow_request_seconds_count{outcome=~\"429|5..\"}[5m]))", "legendFormat": "{{outcome}}"}]
+    },
+    {
+      "id": 4, "title": "Closed upstream circuits (1 = closed)", "type": "timeseries",
+      "datasource": {"type": "prometheus", "uid": "gateflow-prometheus"},
+      "gridPos": {"h": 8, "w": 12, "x": 12, "y": 8},
+      "targets": [{"refId": "A", "expr": "gateflow_upstream_available", "legendFormat": "{{instance}} · {{upstream}}"}]
+    }
+  ]
+}
