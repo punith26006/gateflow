@@ -1,111 +1,104 @@
 # GateFlow
 
-GateFlow is a Java 21 reverse proxy for controlled HTTP APIs. Its two WebFlux replicas authenticate requests, share quotas in Redis, and balance traffic across two upstreams. PostgreSQL stores versioned route configuration. The React console edits routes and shows operational data. See the [41-item checklist](STATUS.md) for verification status.
+GateFlow is a distributed API gateway built with Java 21, Spring Boot WebFlux, and Reactor Netty. Gateway replicas share request quotas through Redis Lua. PostgreSQL stores versioned routes, and a React console lets operators update and inspect them.
 
-## Local demo
+[Run locally](#run-locally) · [Verified results](#verified-results) · [API reference](docs/api-reference.md) · [Deployment paths](#deployment-paths) · [Feature status](STATUS.md)
 
-Install Docker with Compose v2 or newer and Python 3.10 or newer. The Docker build uses Java 21. Start the Docker backend and run these commands from the repository root.
+## Architecture
+
+```mermaid
+flowchart LR
+    Client[API clients] --> Gateway[WebFlux gateway replicas]
+    Gateway --> Redis[(Redis shared quotas)]
+    Gateway --> Upstream[Allowlisted upstreams]
+    Admin[React administration] --> Control[Authenticated control API]
+    Control --> Database[(PostgreSQL route revisions)]
+    Database --> Gateway
+    Gateway --> Metrics[Prometheus]
+    Metrics --> Grafana[Grafana]
+```
+
+- **Request path.** GateFlow matches the longest configured route prefix, verifies API keys or JWTs, and applies a shared token bucket or sliding window. It forwards bounded HTTP/1.1 requests to configured upstreams using round robin or least connections. Circuit breakers, timeouts, and one alternate attempt for eligible bodyless GET or HEAD requests limit failures. Routes can opt into caching for eligible public responses.
+- **Control plane.** The management API validates route changes and uses a PostgreSQL revision to reject stale writes. Gateway replicas poll for committed changes and switch to a validated snapshot without restarting. During a database outage, a running replica can keep using its last validated snapshot.
+- **Observability.** Prometheus collects request latency, outcomes, and circuit state. Grafana and the admin console show operational data. The demo keeps direct health probes distinct from traffic-driven circuit state.
+
+See the [architecture diagrams and design decisions](docs/architecture.md) and [database design](docs/database-design.md).
+
+## Run locally
+
+Install Docker with Compose v2 or newer and Python 3.10 or newer. From the repository root, start the services and query the public catalog.
 
 ```powershell
 python demo/manage.py up
-python demo/manage.py smoke --faults
-python demo/control_test.py
+Invoke-RestMethod 'http://127.0.0.1:8080/api/catalog?item=42'
 ```
 
-The first command builds the Java and dashboard images, generates per-workspace demo credentials, and waits for Compose services. The second verifies request handling, the shared quota, observability and failure recovery. The third verifies PostgreSQL writes, propagation and recovery and temporarily recreates the PostgreSQL container with its existing volume. Use `python demo/manage.py down` to stop the demo. The named PostgreSQL volume retains routes after shutdown.
+The startup command builds the images, generates local credentials in Git-ignored `.local/`, and waits for Compose services. Use `python demo/manage.py down` to stop the stack. The named PostgreSQL volume retains route configuration.
 
-| Listener | Gateway A | Gateway B |
-| --- | --- | --- |
-| API | `127.0.0.1:8080` | `127.0.0.1:8081` |
-| Health and metrics | `127.0.0.1:9091` | `127.0.0.1:9092` |
-
-| Local service | Listener |
+| Component | Local address |
 | --- | --- |
-| React administration | [127.0.0.1:3001](http://127.0.0.1:3001) |
-| Prometheus | [127.0.0.1:9090](http://127.0.0.1:9090) |
-| Grafana dashboard | [GateFlow Operations](http://127.0.0.1:3000/d/gateflow) |
+| Gateway replicas | [8080](http://127.0.0.1:8080/api/catalog) and [8081](http://127.0.0.1:8081/api/catalog) |
+| Gateway readiness | [9091](http://127.0.0.1:9091/actuator/health/readiness) and [9092](http://127.0.0.1:9092/actuator/health/readiness) |
+| Administration console | [3001](http://127.0.0.1:3001) |
+| Prometheus | [9090](http://127.0.0.1:9090) |
+| Grafana | [GateFlow Operations](http://127.0.0.1:3000/d/gateflow) |
 
-PostgreSQL, Redis and the upstreams have no host ports in the demo. If a host port is in use, set the corresponding override from [.env.example](.env.example) in the same shell for both `up` and `smoke`.
+### Try the protected route
 
-The demo gives PostgreSQL a stable address on a dedicated internal network so a database container recreation preserves the address cached by warm replicas. If the default subnet overlaps another Docker network, set both `GATEFLOW_DB_SUBNET` and `GATEFLOW_DB_ADDRESS` to an available subnet and an address within it.
+| Route prefix | Methods | Access | Default quota |
+| --- | --- | --- | --- |
+| `/api/orders` | GET, HEAD, POST, PUT, PATCH, DELETE | API key or HS256 Bearer JWT | 12 tokens, refilling at 1 per second per verified identity |
+| `/api/catalog` | GET, HEAD | Public | 100 tokens, refilling at 25 per second for the shared anonymous identity |
 
 ```powershell
-Invoke-RestMethod 'http://127.0.0.1:8080/api/catalog?item=42'
-Invoke-RestMethod 'http://127.0.0.1:9091/actuator/health/readiness'
 $demo = Get-Content -Raw .local/demo-credentials.json | ConvertFrom-Json
 Invoke-RestMethod 'http://127.0.0.1:8081/api/orders' -Headers @{'X-API-Key' = $demo.api_key}
 ```
 
-## Request behavior
+Use `admin_token` from the same local file to sign in to the admin console. Create a route, edit its policy, toggle it, or inspect the upstream state. Management API writes require an `If-Match` revision ETag. A stale write returns HTTP 412. See the [API reference](docs/api-reference.md) for request formats and error responses.
 
-| Route prefix | Methods | Authentication | Token bucket |
-| --- | --- | --- | --- |
-| `/api/orders` | GET, HEAD, POST, PUT, PATCH, DELETE | X-API-Key or HS256 Bearer JWT | 12 tokens, 1 token/second, per verified identity |
-| `/api/catalog` | GET, HEAD | Public | 100 tokens, 25 tokens/second, shared by anonymous callers |
+![GateFlow local administration console showing route configuration, gateway replica count, and request metrics](docs/evidence/media/audit-dashboard.png)
 
-Route prefixes match on a slash boundary, with the longest match winning. GateFlow preserves the method, path, raw query, bounded body, and end-to-end response status and headers. It removes connection-specific headers, proxy credentials, cookies, and client-supplied trusted identity. Requests with valid credentials carry a rebuilt `X-GateFlow-Identity` to the selected upstream.
+## Verified results
 
-| Gateway status | Meaning |
+| Check | Observed result |
 | --- | --- |
-| 400 | Invalid or ambiguous path |
-| 401 | Missing, invalid, or ambiguous credentials |
-| 404 | No matching route |
-| 405 | Method disabled for this route |
-| 413 | Request is larger than the configured cap |
-| 429 | Bucket is empty, with a `Retry-After` header in seconds |
-| 502 | Upstream transport or response failure |
-| 503 | Redis unavailable, all upstream circuits unavailable, or admission limit reached |
-| 504 | Upstream or gateway deadline expired |
+| Shared Redis quota on kind | At both two and four replicas, a 24-request burst admitted 12 requests and returned 12 HTTP 429s with `Retry-After`. |
+| Horizontal scaling on kind | HPA scaled from two to four Ready gateway pods under k6 load and later returned to two. |
+| Controlled rolling update on kind | At about 15 requests/s, all 2,326 issued requests returned HTTP 200, with no dropped iterations and **22.93 ms p95**. The rollout completed inside the measurement window. |
+| Overloaded rolling update on kind | The separate 40-VU trial returned 62,492 HTTP 429s and recorded 185 unexpected failures across 65,621 attempts. |
+| Failure tests | Local tests covered pod replacement, upstream failover, Redis outage and recovery, and Helm rollback. The Calico lab verified allowed and denied paths. |
 
-Upstream HTTP responses can also carry these statuses. Locally generated route errors include a JSON `error` code. Admission rejection and transport-level errors can be bodyless.
+These results describe specific local workloads. See the [Kubernetes evidence and raw results](docs/evidence/KUBERNETES.md), [Compose benchmarks](docs/benchmark-results.md), and [recorded demo](docs/demo.md).
+
+GitHub Actions recorded successful runs for the [original integration suite](https://github.com/punith26006/gateflow/actions/runs/51037971450), [production Compose preflight](https://github.com/punith26006/gateflow/actions/runs/51092411163), and [Kubernetes preflight](https://github.com/punith26006/gateflow/actions/runs/51092411105). The Kubernetes runtime and rollout measurements above came from local kind runs.
 
 ## Developer checks
-
-Use Java 21 and the Maven Wrapper for local builds. The optional integration profile starts its own Redis container using Testcontainers.
 
 ```powershell
 .\mvnw.cmd -B -ntp clean verify
 .\mvnw.cmd -B -ntp -Predis-it verify
-docker compose --env-file .local/demo.env config --quiet
 ```
 
-On Linux or macOS, use `./mvnw`. The default CI workflow runs the first Maven command. The manually triggered Compose job adds the Redis integration profile and the fault smoke test.
+Use `./mvnw` on Linux or macOS. The `redis-it` profile starts its own Redis instance through Testcontainers. The independent baseline passed 44 JVM tests, two real Redis tests, and two Chromium browser tests. See the [test guide](docs/testing.md) and [failure scenarios](docs/failure-scenarios.md). Use the [isolated audit procedure](docs/deployment.md#separate-audit-deployment) for tests that stop services.
 
-## Route administration
+## Deployment paths
 
-Open the React console and use the `admin_token` from the ignored `.local/demo-credentials.json` file. The console keeps the credential in memory for its current session. Use **New route** to select a path, methods, access mode, upstreams and quota. Enable or disable an existing route without deleting it. **Upstreams** shows scraped replica and circuit state.
+| Path | Scope |
+| --- | --- |
+| [Local Docker Compose](docs/deployment.md) | Full demo with two gateways, the PostgreSQL control plane, the React console, and private data services. |
+| [Kubernetes with Helm](docs/kubernetes.md) | kind-tested data plane with development, staging, and production values, HPA, probes, disruption budget, and network policies. |
+| [Linux VM profile](docs/cloud-deployment.md) | Locally rehearsed production Compose with Nginx, HTTPS, a public read-only view, private administration, and rollback. |
+| [DigitalOcean Terraform](infra/terraform/digitalocean) | Validated infrastructure configuration. Managed deployment and a public demo URL are pending. |
 
-The management API uses an administrator Bearer token distinct from data-plane credentials. `GET /control/routes` returns the current record and revision ETag. `POST /control/routes`, `PUT /control/routes/{id}`, and `DELETE /control/routes/{id}` require that ETag in `If-Match`. A stale write receives 412. `GET /control/state` reports the contacted replica’s active revision and source health. A healthy peer normally polls every 500 ms. A database outage stops writes while running replicas keep their last validated snapshots.
+GateFlow targets controlled HTTP APIs and buffers bounded HTTP/1.1 requests. The local profiles use a single Redis instance. The Compose control plane uses a single PostgreSQL primary. See [known limits](docs/limitations.md) and the [defensive security review](docs/security.md) for operational boundaries.
 
-```powershell
-$demo = Get-Content -Raw .local/demo-credentials.json | ConvertFrom-Json
-$adminHeaders = @{ Authorization = "Bearer $($demo.admin_token)" }
-Invoke-RestMethod 'http://127.0.0.1:8080/control/routes' -Headers $adminHeaders
-Invoke-RestMethod 'http://127.0.0.1:8081/control/state' -Headers $adminHeaders
-```
+## Learn the project
 
-## Benchmarks and walkthrough
-
-See the [final k6 results](docs/benchmark-results.md), [recorded demo](docs/demo.md), [Day 2 handoff](docs/handoff/DAY_2.md), and [release audit](docs/evidence/FINAL.md).
-
-For maintenance and interview practice, start with the [30-chapter learning guide](docs/learning/README.md), [seven-day study plan](docs/learning/STUDY_PLAN.md), and [50 interview questions](docs/interview.md). The [API reference](docs/api-reference.md), [deployment instructions](docs/deployment.md), and [troubleshooting guide](docs/troubleshooting.md) cover supported local workflows.
-
-The [Linux VM deployment profile](docs/cloud-deployment.md) adds a public read-only demo, TLS termination, private administration and a rollback rehearsal. The deployment readiness checklist in [STATUS.md](STATUS.md#deployment-deliverables) tracks the live URL and provider verification.
-
-The [Kubernetes runbook](docs/kubernetes.md) covers kind, Helm, Redis across replicas, HPA, monitoring, rolling updates and DigitalOcean Terraform validation. The [Kubernetes evidence](docs/evidence/KUBERNETES.md) includes measured local results and their limits.
-
-## Configuration and limits
-
-[application.yml](src/main/resources/application.yml) supplies the startup seeds and static upstream allowlist. Compose activates the `control` profile. The PostgreSQL record is authoritative after initialization. The standalone profile can use a fixed YAML snapshot. Protected routes require configuration for every credential type they accept. Keep the generated credentials under Git-ignored `.local/` and use the same namespace, policies, and credentials on replicas that share Redis.
-
-GateFlow buffers bounded HTTP/1.1 payloads and keeps breaker state, least-connections counts, and optional response cache entries locally. The demo runs plaintext HTTP on localhost and uses one PostgreSQL primary and one ephemeral Redis primary. The dashboard shows both direct HTTP reachability probes and traffic-driven circuits. A production-facing deployment needs TLS and stricter network and database isolation. WebSocket, CONNECT, streaming responses and browser-session proxying are outside the supported contract.
-
-See [architecture and decisions](docs/architecture.md), [Day 1 test evidence](docs/evidence/2026-12-22.md), and the [Day 1 handoff](docs/handoff/DAY_1.md).
+- [Source walkthrough](docs/learning/SOURCE_CODE_WALKTHROUGH.md) and [30-chapter learning guide](docs/learning/README.md)
+- [Interview questions and answers](docs/interview.md) and [resume brief](docs/resume.md)
+- [Delivery and deployment checklists](STATUS.md)
 
 ## License
 
-GateFlow’s original code and documentation are licensed under the [MIT License](LICENSE).
-
-### Third-party notices
-
-The included Apache Maven Wrapper 3.3.4 launcher scripts retain their [Apache 2.0 license](third-party/maven-wrapper/LICENSE) and [upstream notice](third-party/maven-wrapper/NOTICE). Maven, npm, and the container registries supply the separately licensed dependencies and images at build or startup time.
+GateFlow's original code and documentation use the [MIT License](LICENSE). The bundled Apache Maven Wrapper 3.3.4 scripts retain their [Apache 2.0 license](third-party/maven-wrapper/LICENSE) and [upstream notice](third-party/maven-wrapper/NOTICE).
