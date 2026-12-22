@@ -12,6 +12,19 @@ RUN --mount=type=cache,target=/root/.m2 ./mvnw -B -ntp dependency:go-offline
 COPY src src
 RUN --mount=type=cache,target=/root/.m2 java -version && ./mvnw -B -ntp clean verify
 
+FROM build AS production-layers
+RUN java -Djarmode=tools -jar target/gateflow-0.1.0-SNAPSHOT.jar extract --layers --destination /layers
+
+FROM eclipse-temurin:21-jre-jammy@sha256:c49679030e6d840bd2ec87f6f0fe4bef44f788db4b80128c2b09f71563aa1a7f AS production
+WORKDIR /app
+COPY --from=production-layers /layers/dependencies/ ./
+COPY --from=production-layers /layers/spring-boot-loader/ ./
+COPY --from=production-layers /layers/snapshot-dependencies/ ./
+COPY --from=production-layers /layers/application/ ./
+USER 10001:10001
+EXPOSE 8080 9091
+ENTRYPOINT ["java", "-jar", "gateflow-0.1.0-SNAPSHOT.jar"]
+
 FROM eclipse-temurin:21-jre-jammy@sha256:c49679030e6d840bd2ec87f6f0fe4bef44f788db4b80128c2b09f71563aa1a7f AS runtime
 WORKDIR /app
 COPY --from=build /source/target/gateflow-0.1.0-SNAPSHOT.jar gateflow.jar

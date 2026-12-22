@@ -1,0 +1,58 @@
+name: GateFlow deployment preflight
+
+on:
+  pull_request:
+    paths: [deploy/**, Dockerfile, dashboard/**, src/**, pom.xml, .github/workflows/deployment.yml]
+  push:
+    branches: [main]
+    paths: [deploy/**, Dockerfile, dashboard/**, src/**, pom.xml, .github/workflows/deployment.yml]
+  workflow_dispatch:
+    inputs:
+      deploy_vm:
+        description: Apply the tested main revision to an already configured VM
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+jobs:
+  preflight:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - run: python3 deploy/verify_local.py "$RUNNER_TEMP/gateflow-preflight" --project "gateflow-prod-test-${GITHUB_RUN_ID}"
+
+  deploy:
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.deploy_vm && vars.GATEFLOW_DEPLOY_ENABLED == 'true'
+    needs: preflight
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    environment: gateflow-production
+    concurrency:
+      group: gateflow-production
+      cancel-in-progress: false
+    steps:
+      - name: Apply reviewed revision with pinned SSH host key
+        env:
+          DEPLOY_HOST: ${{ vars.GATEFLOW_DEPLOY_HOST }}
+          DEPLOY_USER: ${{ vars.GATEFLOW_DEPLOY_USER }}
+          SSH_KEY: ${{ secrets.GATEFLOW_DEPLOY_SSH_KEY }}
+          SSH_HOST_KEYS: ${{ secrets.GATEFLOW_DEPLOY_KNOWN_HOSTS }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          [[ "$DEPLOY_HOST" =~ ^[A-Za-z0-9][A-Za-z0-9.-]+$ && "$DEPLOY_USER" =~ ^[a-z_][a-z0-9_-]*$ ]]
+          [[ "$GITHUB_SHA" =~ ^[0-9a-f]{40}$ && -n "$SSH_KEY" && -n "$SSH_HOST_KEYS" ]]
+          umask 077
+          ssh_dir=$(mktemp -d)
+          trap 'rm -f -- "$ssh_dir/id" "$ssh_dir/known_hosts"; rmdir -- "$ssh_dir"' EXIT
+          printf '%s\n' "$SSH_KEY" > "$ssh_dir/id"
+          printf '%s\n' "$SSH_HOST_KEYS" > "$ssh_dir/known_hosts"
+          ssh -T -o BatchMode=yes -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes \
+            -o GlobalKnownHostsFile=/dev/null -o "UserKnownHostsFile=$ssh_dir/known_hosts" \
+            -o ConnectTimeout=10 -o ServerAliveInterval=10 -i "$ssh_dir/id" \
+            "$DEPLOY_USER@$DEPLOY_HOST" "deploy $GITHUB_SHA"

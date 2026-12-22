@@ -90,6 +90,8 @@ See the [final k6 results](docs/benchmark-results.md), [recorded demo](docs/demo
 
 For maintenance and interview practice, start with the [30-chapter learning guide](docs/learning/README.md), [seven-day study plan](docs/learning/STUDY_PLAN.md), and [50 interview questions](docs/interview.md). The [API reference](docs/api-reference.md), [deployment instructions](docs/deployment.md), and [troubleshooting guide](docs/troubleshooting.md) cover supported local workflows.
 
+The [Linux VM deployment profile](docs/cloud-deployment.md) adds a public read-only demo, TLS termination, private administration and a rollback rehearsal. The deployment readiness checklist in [STATUS.md](STATUS.md#deployment-deliverables) tracks the live URL and provider verification.
+
 ## Configuration and limits
 
 [application.yml](src/main/resources/application.yml) supplies the startup seeds and static upstream allowlist. Compose activates the `control` profile. The PostgreSQL record is authoritative after initialization. The standalone profile can use a fixed YAML snapshot. Protected routes require configuration for every credential type they accept. Keep the generated credentials under Git-ignored `.local/` and use the same namespace, policies, and credentials on replicas that share Redis.

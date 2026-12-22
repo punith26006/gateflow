@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>GateFlow Live Demo</title>
+  <link rel="stylesheet" href="/status.css">
+  <script defer src="/status.js"></script>
+</head>
+<body>
+  <main>
+    <header>
+      <h1>GateFlow live demo</h1>
+      <p>A two-replica API gateway with shared Redis quotas and PostgreSQL route configuration.</p>
+    </header>
+    <dl aria-label="Gateway metrics">
+      <div><dt>Healthy gateway replicas</dt><dd id="healthy_replicas">—</dd></div>
+      <div><dt>Catalog requests</dt><dd id="catalog_requests">—</dd></div>
+      <div><dt>Open circuits</dt><dd id="open_circuits">—</dd></div>
+    </dl>
+    <p id="updated" role="status">Waiting for metrics</p>
+    <a href="/api/catalog">View the catalog API response</a>
+  </main>
+</body>
+</html>

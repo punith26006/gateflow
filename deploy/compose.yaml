@@ -1,0 +1,215 @@
+name: gateflow-production
+
+x-service: &service
+  init: true
+  restart: unless-stopped
+  security_opt: ["no-new-privileges:true"]
+  logging:
+    driver: json-file
+    options: {max-size: "10m", max-file: "3"}
+
+x-gateway: &gateway
+  <<: *service
+  image: gateflow-production-gateway:${GATEFLOW_RELEASE:?Set an immutable release tag}
+  pull_policy: never
+  depends_on:
+    redis: {condition: service_healthy}
+    postgres: {condition: service_healthy}
+    upstream-a: {condition: service_healthy}
+    upstream-b: {condition: service_healthy}
+  environment:
+    SPRING_PROFILES_ACTIVE: control
+    SPRING_CONFIG_IMPORT: configtree:/run/secrets/
+    GATEFLOW_BIND: 0.0.0.0
+    GATEFLOW_MANAGEMENT_BIND: 0.0.0.0
+    GATEFLOW_DB_URL: r2dbc:postgresql://postgres:5432/gateflow
+    GATEFLOW_PROMETHEUS_URL: http://prometheus:9090
+    GATEFLOW_UPSTREAM_PROBE_PATH: /health
+    REDIS_HOST: redis
+    UPSTREAM_A: http://upstream-a:8000
+    UPSTREAM_B: http://upstream-b:8000
+    JAVA_TOOL_OPTIONS: -XX:ActiveProcessorCount=2 -XX:MaxRAMPercentage=55
+  secrets:
+    - {source: api_key_digest, target: GATEFLOW_API_KEY_SHA256}
+    - {source: jwt_secret, target: GATEFLOW_JWT_SECRET_BASE64}
+    - {source: admin_digest, target: GATEFLOW_ADMIN_SHA256}
+    - {source: db_password, target: GATEFLOW_DB_PASSWORD}
+  healthcheck:
+    test: [CMD, curl, -fsS, --max-time, "2", "http://127.0.0.1:9091/actuator/health/readiness"]
+    interval: 5s
+    timeout: 3s
+    retries: 12
+    start_period: 20s
+  read_only: true
+  tmpfs: ["/tmp:mode=1777,size=32m"]
+  cap_drop: [ALL]
+  mem_limit: 512m
+  pids_limit: 128
+  networks: [gateway, backend, database, monitoring]
+
+x-upstream: &upstream
+  <<: *service
+  image: python:3.13-alpine@sha256:2dafa4c95926379dcc636436837cce19e084c7c42cf65f141e011529febca06e
+  command: [python, -B, /demo/server.py]
+  user: "10001:10001"
+  volumes: ["../demo/upstreams/server.py:/demo/server.py:ro"]
+  healthcheck:
+    test: [CMD, python, -c, "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health', timeout=2).close()"]
+    interval: 5s
+    timeout: 3s
+    retries: 10
+  read_only: true
+  cap_drop: [ALL]
+  mem_limit: 96m
+  pids_limit: 120
+  networks: [backend]
+
+services:
+  edge:
+    <<: *service
+    image: gateflow-production-edge:${GATEFLOW_RELEASE:?Set an immutable release tag}
+    pull_policy: never
+    build:
+      context: ..
+      dockerfile: deploy/edge.Dockerfile
+    environment:
+      GATEFLOW_PUBLIC_HOST: ${GATEFLOW_PUBLIC_HOST:?Set the demo DNS name}
+      GATEFLOW_HTTPS_PORT: ${GATEFLOW_HTTPS_PORT:-443}
+      NGINX_ENVSUBST_FILTER: ^GATEFLOW_(PUBLIC_HOST|HTTPS_PORT)$
+    depends_on:
+      gateway-a: {condition: service_healthy}
+      gateway-b: {condition: service_healthy}
+      public-status: {condition: service_started}
+    ports:
+      - "${GATEFLOW_PUBLIC_BIND:-127.0.0.1}:${GATEFLOW_HTTP_PORT:-80}:8080"
+      - "${GATEFLOW_PUBLIC_BIND:-127.0.0.1}:${GATEFLOW_HTTPS_PORT:-443}:8443"
+    volumes:
+      - "${GATEFLOW_TLS_DIR:?Set the TLS directory}:/run/tls:ro"
+      - "${GATEFLOW_ACME_DIR:?Set the ACME webroot}:/usr/share/nginx/acme:ro"
+      - public_status:/usr/share/nginx/status:ro
+    healthcheck:
+      test: [CMD, wget, -qO-, "http://127.0.0.1:8081/health"]
+      interval: 5s
+      timeout: 3s
+      retries: 8
+    read_only: true
+    tmpfs: ["/tmp:uid=101,gid=101,size=32m", "/etc/nginx/conf.d:uid=101,gid=101,mode=0750,size=1m"]
+    cap_drop: [ALL]
+    mem_limit: 96m
+    pids_limit: 32
+    networks: [ingress, gateway]
+
+  gateway-a:
+    <<: *gateway
+    build: {context: .., target: production}
+  gateway-b:
+    <<: *gateway
+
+  postgres:
+    <<: *service
+    image: postgres:17-alpine@sha256:84962f84a57fd2e6333de040999ad81cb6497e10bbf428579955fec06c5db325
+    environment:
+      POSTGRES_DB: gateflow
+      POSTGRES_USER: gateflow
+      POSTGRES_PASSWORD_FILE: /run/secrets/db_password
+      POSTGRES_INITDB_ARGS: --auth-host=scram-sha-256
+    secrets: [db_password]
+    volumes:
+      - routes:/var/lib/postgresql/data
+      - "../infra/postgres/001-control.sql:/docker-entrypoint-initdb.d/001-control.sql:ro"
+    healthcheck:
+      test: [CMD, pg_isready, -h, 127.0.0.1, -U, gateflow, -d, gateflow]
+      interval: 5s
+      timeout: 3s
+      retries: 12
+    mem_limit: 384m
+    pids_limit: 64
+    networks:
+      database:
+        ipv4_address: ${GATEFLOW_DATABASE_ADDRESS:-10.78.63.10}
+
+  redis:
+    <<: *service
+    image: redis:7.4-alpine@sha256:7f7d30b7fdd09467bac58198a1f166dd69789d348d4fe859cccb20e0cf287fbe
+    command: [redis-server, --save, "", --appendonly, "no", --maxmemory, 64mb, --maxmemory-policy, noeviction]
+    healthcheck:
+      test: [CMD, redis-cli, ping]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    read_only: true
+    tmpfs: ["/data:mode=1777,size=8m"]
+    mem_limit: 128m
+    pids_limit: 48
+    networks: [backend]
+
+  upstream-a:
+    <<: *upstream
+    environment: {UPSTREAM_NAME: upstream-a}
+  upstream-b:
+    <<: *upstream
+    environment: {UPSTREAM_NAME: upstream-b}
+
+  prometheus:
+    <<: *service
+    image: prom/prometheus:v3.11.1@sha256:759ea6db49103737f2a6f420b0d1632062d8ad99dec086c76db605fd0bf23e15
+    command: ["--config.file=/etc/prometheus/prometheus.yml", "--storage.tsdb.path=/prometheus", "--storage.tsdb.retention.time=1d", "--storage.tsdb.retention.size=128MB"]
+    volumes: ["../infra/prometheus.yml:/etc/prometheus/prometheus.yml:ro"]
+    tmpfs: ["/prometheus:uid=65534,gid=65534,mode=0750,size=192m"]
+    read_only: true
+    cap_drop: [ALL]
+    mem_limit: 384m
+    pids_limit: 64
+    networks: [monitoring]
+
+  public-status:
+    <<: *service
+    image: gateflow-production-status:${GATEFLOW_RELEASE:?Set an immutable release tag}
+    pull_policy: never
+    build:
+      context: ..
+      dockerfile: deploy/status.Dockerfile
+    depends_on: [prometheus]
+    volumes: [public_status:/out]
+    read_only: true
+    cap_drop: [ALL]
+    mem_limit: 48m
+    pids_limit: 16
+    networks: [monitoring]
+
+  admin:
+    <<: *service
+    image: gateflow-production-admin:${GATEFLOW_RELEASE:?Set an immutable release tag}
+    pull_policy: never
+    build: {context: .., dockerfile: dashboard/Dockerfile}
+    depends_on:
+      gateway-a: {condition: service_healthy}
+    ports: ["127.0.0.1:${GATEFLOW_ADMIN_PORT:-3001}:8080"]
+    read_only: true
+    tmpfs: ["/tmp:uid=101,gid=101,size=16m"]
+    cap_drop: [ALL]
+    mem_limit: 64m
+    pids_limit: 32
+    networks: [admin, gateway]
+
+networks:
+  ingress: {}
+  admin: {}
+  gateway: {internal: true}
+  backend: {internal: true}
+  monitoring: {internal: true}
+  database:
+    internal: true
+    ipam:
+      config:
+        - subnet: ${GATEFLOW_DATABASE_SUBNET:-10.78.63.0/24}
+
+volumes:
+  routes:
+  public_status:
+
+secrets:
+  api_key_digest: {file: "${GATEFLOW_SECRETS_DIR:?Set the secrets directory}/api_key_digest"}
+  jwt_secret: {file: "${GATEFLOW_SECRETS_DIR:?Set the secrets directory}/jwt_secret"}
+  admin_digest: {file: "${GATEFLOW_SECRETS_DIR:?Set the secrets directory}/admin_digest"}
+  db_password: {file: "${GATEFLOW_SECRETS_DIR:?Set the secrets directory}/db_password"}

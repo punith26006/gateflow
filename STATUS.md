@@ -1,6 +1,10 @@
-# GateFlow final 41-feature audit
+# GateFlow delivery status
 
 This inventory follows the requested 41-feature numbering. The [December 22 Day 1 handoff](docs/handoff/DAY_1.md) records the local delivery tally. See the [release gate](docs/evidence/FINAL.md), [failure matrix](docs/failure-scenarios.md), [findings](docs/audit-findings.md) and [benchmark report](docs/benchmark-results.md) for evidence. Java filenames refer to the corresponding packages under `src/main/java/com/gateflow/` and their test trees.
+
+## Original GateFlow deliverables
+
+**41/41 verified.** The [public repository](https://github.com/punith26006/gateflow) and [hosted CI](https://github.com/punith26006/gateflow/actions/runs/51037971450) are recorded in the original handoff.
 
 | # | Feature | Status | Source | Acceptance and evidence | Defects and remaining limits |
 | --- | --- | --- | --- | --- | --- |
@@ -47,3 +51,20 @@ This inventory follows the requested 41-feature numbering. The [December 22 Day 
 | 41 | GitHub repository publication | VERIFIED | `LICENSE`, `docs/handoff/DAY_1.md` | [Public repository](https://github.com/punith26006/gateflow) and MIT license verified anonymously. The published `main` was cloned and all 13 commits passed the privacy and credential scan. | The original local Git history is retained separately. |
 
 Learning starts with the [chapter index](docs/learning/README.md), [source walkthrough](docs/learning/SOURCE_CODE_WALKTHROUGH.md) and [study plan](docs/learning/STUDY_PLAN.md).
+
+## Deployment deliverables
+
+**8/10 verified for local preparation, 2 partial.** Cloud account access, DNS, CA issuance, the VM's firewall, and actual hosted deployment remain separate launch gates. See the [Linux deployment runbook](docs/cloud-deployment.md) and [local deployment evidence](docs/evidence/DEPLOYMENT_PREP.md).
+
+| # | Deliverable | Status | Source and verification boundary |
+| --- | --- | --- | --- |
+| 42 | Optimized production images | VERIFIED | `Dockerfile`, `deploy/edge.Dockerfile`, `deploy/status.Dockerfile`. The Java 21 layered image and non-root runtime images built and started locally. App changes can reuse dependency layers. |
+| 43 | Linux VM production Compose | VERIFIED | `deploy/compose.yaml`, `docs/cloud-deployment.md`. The separate ten-container profile validated and ran on a local Docker Linux engine. The cloud VM is pending. |
+| 44 | Nginx reverse proxy | VERIFIED | `deploy/edge/nginx.conf.template`. Syntax, HTTP redirect, exact catalog forwarding, and denied private routes verified locally. |
+| 45 | HTTPS and SSL configuration | VERIFIED | `deploy/install_certificate.py`, `deploy/edge/nginx.conf.template`. Local certificate installation, key permission checks and a trusted HTTPS smoke run passed. Public CA issuance and live renewal require DNS and a VM. |
+| 46 | Secrets and environment | VERIFIED | `deploy/bootstrap.py`, `deploy/compose.yaml`. Disposable Linux test checked secret ownership. Health checks and authorized configuration initialization used mounted secret files. No real cloud secret was generated. |
+| 47 | Firewall configuration and private networking | VERIFIED | `deploy/ufw.sh`, `deploy/compose.yaml`. Local Compose checks verify private service networks and port mappings. Provider and VM firewall enforcement requires the actual VM. |
+| 48 | Read-only public dashboard | VERIFIED | `deploy/public/`, `deploy/status_snapshot.py`. Local HTTPS serves only the dashboard, aggregate JSON, approved static files, and the catalog. Management remains authenticated and loopback-only. |
+| 49 | GitHub Actions CI/CD deployment | PARTIAL | `.github/workflows/deployment.yml`, `deploy/release.py`, `deploy/ssh-entry.sh`. Workflow syntax and the same preflight command were tested locally. Production job requires the approved GitHub environment, deployment key, private SSH connectivity and Linux VM. |
+| 50 | Deployment smoke tests and rollback | VERIFIED | `deploy/smoke.py`, `deploy/verify_local.py`, `deploy/release.py`. The live rehearsal forced a TLS trust failure, restored prior image tags, and passed HTTPS checks. |
+| 51 | Public live demo URL configuration | PARTIAL | `deploy/edge/nginx.conf.template`, `docs/cloud-deployment.md`. Hostname, redirect and ACME flow are configured. The public hostname and live smoke result require an approved VM, DNS record and CA certificate. |

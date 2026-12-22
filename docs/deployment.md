@@ -1,5 +1,7 @@
 # Local deployment
 
+The separate [Linux VM deployment profile](cloud-deployment.md) covers public HTTPS, private management, workflow preflight and rollback.
+
 Use Windows PowerShell 7, Docker Desktop with Compose, Python 3 and Node 24. The Compose build uses the pinned Java 21 image. A host Maven check can use Java 21 or an installed LTS JDK that supports release 21. Docker uses free public images and brings up the infrastructure locally.
 
 ```powershell
