@@ -1,0 +1,7 @@
+.git
+.local
+.env*
+docs
+benchmarks
+target
+**/__pycache__

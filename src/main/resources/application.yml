@@ -1,0 +1,84 @@
+spring:
+  application:
+    name: gateflow
+  data:
+    redis:
+      host: ${REDIS_HOST:127.0.0.1}
+      port: ${REDIS_PORT:6379}
+      connect-timeout: 500ms
+      timeout: 500ms
+  lifecycle:
+    timeout-per-shutdown-phase: 10s
+server:
+  address: ${GATEFLOW_BIND:127.0.0.1}
+  port: ${GATEFLOW_PORT:8080}
+  shutdown: graceful
+  forward-headers-strategy: none
+  max-http-request-header-size: 8KB
+  netty:
+    idle-timeout: 10s
+logging:
+  level:
+    reactor.netty.http.server.HttpServerOperations: ERROR
+management:
+  server:
+    port: ${GATEFLOW_MANAGEMENT_PORT:9091}
+    address: ${GATEFLOW_MANAGEMENT_BIND:127.0.0.1}
+  endpoints:
+    access:
+      default: none
+    web:
+      exposure:
+        include: health,prometheus
+  endpoint:
+    health:
+      access: read-only
+      show-details: never
+      probes:
+        enabled: true
+      group:
+        readiness:
+          include: readinessState,redis
+    prometheus:
+      access: read-only
+  metrics:
+    distribution:
+      percentiles-histogram:
+        gateflow.request: true
+gateflow:
+  quota-namespace: local
+  limits:
+    request-bytes: 262144
+    response-bytes: 1048576
+    max-in-flight: 64
+    request-timeout: 3s
+    attempt-timeout: 1s
+    connect-timeout: 400ms
+    redis-timeout: 400ms
+  auth:
+    api-key-hashes:
+      demo-client: ${GATEFLOW_API_KEY_SHA256:}
+    jwt:
+      issuer: https://issuer.gateflow.invalid
+      audience: gateflow
+      secret-base64: ${GATEFLOW_JWT_SECRET_BASE64:}
+  upstreams:
+    upstream-a: ${UPSTREAM_A:http://127.0.0.1:8101}
+    upstream-b: ${UPSTREAM_B:http://127.0.0.1:8102}
+  routes:
+    - id: orders
+      prefix: /api/orders
+      methods: [GET, HEAD, POST, PUT, PATCH, DELETE]
+      auth: EITHER
+      upstreams: [upstream-a, upstream-b]
+      quota:
+        capacity: 12
+        refill-per-second: 1
+    - id: catalog
+      prefix: /api/catalog
+      methods: [GET, HEAD]
+      auth: PUBLIC
+      upstreams: [upstream-a, upstream-b]
+      quota:
+        capacity: 100
+        refill-per-second: 25
