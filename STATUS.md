@@ -68,3 +68,25 @@ Learning starts with the [chapter index](docs/learning/README.md), [source walkt
 | 49 | GitHub Actions CI/CD deployment | PARTIAL | `.github/workflows/deployment.yml`, `deploy/release.py`, `deploy/ssh-entry.sh`. Workflow syntax and the same preflight command were tested locally. Production job requires the approved GitHub environment, deployment key, private SSH connectivity and Linux VM. |
 | 50 | Deployment smoke tests and rollback | VERIFIED | `deploy/smoke.py`, `deploy/verify_local.py`, `deploy/release.py`. The live rehearsal forced a TLS trust failure, restored prior image tags, and passed HTTPS checks. |
 | 51 | Public live demo URL configuration | PARTIAL | `deploy/edge/nginx.conf.template`, `docs/cloud-deployment.md`. Hostname, redirect and ACME flow are configured. The public hostname and live smoke result require an approved VM, DNS record and CA certificate. |
+
+## Kubernetes, Helm and infrastructure deliverables
+
+**13/15 verified locally, 1 partial, 1 deferred.** Docker and Compose production images, HTTPS configuration, VM environment and VM deployment remain in items 42–51. See [the Kubernetes runbook](docs/kubernetes.md) and [local evidence](docs/evidence/KUBERNETES.md).
+
+| Item | Deliverable | Status | Evidence or remaining check |
+| --- | --- | --- | --- |
+| K1 | Kubernetes Deployments, Services and replicas | VERIFIED | Helm installed the kind release with multiple Ready gateways, Redis, and two upstreams. |
+| K2 | Resource requests, limits, and startup, liveness and readiness probes | VERIFIED | The chart declares limits and probes, pods reached Ready, and Metrics Server returned live readings. |
+| K3 | ConfigMap and existing Secret integration | VERIFIED | The lab created a disposable Secret and the gateway became Ready with configured Redis and credentials. |
+| K4 | HPA and Metrics Server | VERIFIED | Metrics Server reported resource measurements. An active k6 trial drove two replicas to four and the local HPA returned to two after load. |
+| K5 | Rolling deployment, draining, rollback and PDB | VERIFIED | The chart declares a five-second pre-stop window and Spring graceful shutdown. The local PDB allowed one voluntary eviction. A full rollout completed during the 155-second traffic sample with 2,326 HTTP 200s and no dropped iterations. Helm rollback passed separately. |
+| K6 | Enforced NetworkPolicies | VERIFIED | Calico on kind allowed the approved pod to reach the Service and both gateways and denied unapproved data access and access to management metrics. The initial kindnet nftables run failed on this host. |
+| K7 | Distributed quotas across scaled replicas | VERIFIED | Fresh Kubernetes bursts at two and four pods each admitted 12 and returned 12 HTTP 429 responses with `Retry-After`. Separate overloaded samples retained unexpected failures. |
+| K8 | Helm chart and three profiles | VERIFIED | Helm lint and Kubernetes server dry-run passed for development, staging and production. Development installed on kind. |
+| K9 | Helm upgrade and rollback | VERIFIED | On the Calico kind cluster, revision 2 upgraded, revision 3 rolled back to revision 1, and the two-pod network smoke passed again. |
+| K10 | Kubernetes application and pod monitoring | VERIFIED | Prometheus scraped four gateway pods, the five-panel Grafana dashboard loaded and its datasource reported `OK`. Metrics Server returned pod resource measurements. |
+| K11 | k6, continuous rolling traffic and genuine measurements | VERIFIED | Real local overload, controlled rollout, and HPA samples with throughput, latency, 429, errors and pod observations. No general zero-downtime claim. |
+| K12 | Kubernetes fault tests | VERIFIED | Dedicated kind fault run verified failover, client service during pod deletion, invalid credentials, Redis fail-closed readiness, and recovery. |
+| K13 | Kubernetes validation CI and vulnerability scanning | PARTIAL | Trivy scanned the locally built image. New GitHub workflow results are pending publication and execution. |
+| K14 | DigitalOcean Terraform | VERIFIED | Formatting, backend-disabled initialization and validation passed without account access. |
+| K15 | Managed cluster and cloud ingress | DEFERRED | Requires explicit deployment approval after the student-benefit and billing gates. |

@@ -10,7 +10,13 @@ Java 21, Spring Boot WebFlux, Reactor Netty, Redis/Lua, PostgreSQL/R2DBC, Resili
 
 Optional quantitative example using the verified quota check: **admitted 12 of 34 concurrent-burst requests against the shared configured quota, with 22 HTTP 429 responses across the two replicas.** This is a quota invariant, not a scale claim. Keep throughput figures tied to the local k6 topology, load level and recorded error rate.
 
-Repository link and public demo link can be added after publication is approved.
+Repository: [GateFlow on GitHub](https://github.com/punith26006/gateflow). The live demo URL remains pending.
+
+## Kubernetes variant
+
+- Packaged a Java 21 WebFlux gateway for Kubernetes with Helm, resource-aware autoscaling, health probes, a disruption budget, and private application metrics.
+- Verified one Redis/Lua quota across four gateway pods. A 24-request burst admitted 12 and returned 12 HTTP 429 responses, and the fault suite checked upstream, gateway pod and Redis recovery.
+- Measured a full Kubernetes rollout at 15 scheduled requests/s with k6. All 2,326 issued requests returned HTTP 200, with no dropped iterations and 22.93 ms p95 on local kind. A separate overloaded trial recorded 185 unexpected errors. [Evidence](evidence/KUBERNETES.md)
 
 ## Concise description
 

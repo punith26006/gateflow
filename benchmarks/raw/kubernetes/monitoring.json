@@ -1,0 +1,5 @@
+{
+  "prometheus_up": 4,
+  "grafana_panels": 5,
+  "datasource_health": "OK"
+}

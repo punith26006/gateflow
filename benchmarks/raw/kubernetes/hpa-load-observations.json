@@ -1,0 +1,363 @@
+{
+  "vus": 20,
+  "rate": 0,
+  "seconds": 100,
+  "replicas": [
+    {
+      "seconds": 0.16,
+      "ready": 2,
+      "desired": 2,
+      "cpu": [
+        {
+          "resource": {
+            "current": {
+              "averageUtilization": 23,
+              "averageValue": "11m"
+            },
+            "name": "cpu"
+          },
+          "type": "Resource"
+        }
+      ]
+    },
+    {
+      "seconds": 5.64,
+      "ready": 2,
+      "desired": 2,
+      "cpu": [
+        {
+          "resource": {
+            "current": {
+              "averageUtilization": 23,
+              "averageValue": "11m"
+            },
+            "name": "cpu"
+          },
+          "type": "Resource"
+        }
+      ]
+    },
+    {
+      "seconds": 11.18,
+      "ready": 2,
+      "desired": 2,
+      "cpu": [
+        {
+          "resource": {
+            "current": {
+              "averageUtilization": 23,
+              "averageValue": "11m"
+            },
+            "name": "cpu"
+          },
+          "type": "Resource"
+        }
+      ]
+    },
+    {
+      "seconds": 16.84,
+      "ready": 2,
+      "desired": 2,
+      "cpu": [
+        {
+          "resource": {
+            "current": {
+              "averageUtilization": 28,
+              "averageValue": "14m"
+            },
+            "name": "cpu"
+          },
+          "type": "Resource"
+        }
+      ]
+    },
+    {
+      "seconds": 22.35,
+      "ready": 2,
+      "desired": 2,
+      "cpu": [
+        {
+          "resource": {
+            "current": {
+              "averageUtilization": 28,
+              "averageValue": "14m"
+            },
+            "name": "cpu"
+          },
+          "type": "Resource"
+        }
+      ]
+    },
+    {
+      "seconds": 27.88,
+      "ready": 2,
+      "desired": 4,
+      "cpu": [
+        {
+          "resource": {
+            "current": {
+              "averageUtilization": 968,
+              "averageValue": "484m"
+            },
+            "name": "cpu"
+          },
+          "type": "Resource"
+        }
+      ]
+    },
+    {
+      "seconds": 33.52,
+      "ready": 2,
+      "desired": 4,
+      "cpu": [
+        {
+          "resource": {
+            "current": {
+              "averageUtilization": 968,
+              "averageValue": "484m"
+            },
+            "name": "cpu"
+          },
+          "type": "Resource"
+        }
+      ]
+    },
+    {
+      "seconds": 39.15,
+      "ready": 2,
+      "desired": 4,
+      "cpu": [
+        {
+          "resource": {
+            "current": {
+              "averageUtilization": 968,
+              "averageValue": "484m"
+            },
+            "name": "cpu"
+          },
+          "type": "Resource"
+        }
+      ]
+    },
+    {
+      "seconds": 44.81,
+      "ready": 2,
+      "desired": 4,
+      "cpu": [
+        {
+          "resource": {
+            "current": {
+              "averageUtilization": 1912,
+              "averageValue": "956m"
+            },
+            "name": "cpu"
+          },
+          "type": "Resource"
+        }
+      ]
+    },
+    {
+      "seconds": 50.46,
+      "ready": 2,
+      "desired": 4,
+      "cpu": [
+        {
+          "resource": {
+            "current": {
+              "averageUtilization": 1912,
+              "averageValue": "956m"
+            },
+            "name": "cpu"
+          },
+          "type": "Resource"
+        }
+      ]
+    },
+    {
+      "seconds": 56.17,
+      "ready": 2,
+      "desired": 4,
+      "cpu": [
+        {
+          "resource": {
+            "current": {
+              "averageUtilization": 1912,
+              "averageValue": "956m"
+            },
+            "name": "cpu"
+          },
+          "type": "Resource"
+        }
+      ]
+    },
+    {
+      "seconds": 61.76,
+      "ready": 4,
+      "desired": 4,
+      "cpu": [
+        {
+          "resource": {
+            "current": {
+              "averageUtilization": 1999,
+              "averageValue": "999m"
+            },
+            "name": "cpu"
+          },
+          "type": "Resource"
+        }
+      ]
+    },
+    {
+      "seconds": 67.33,
+      "ready": 4,
+      "desired": 4,
+      "cpu": [
+        {
+          "resource": {
+            "current": {
+              "averageUtilization": 1999,
+              "averageValue": "999m"
+            },
+            "name": "cpu"
+          },
+          "type": "Resource"
+        }
+      ]
+    },
+    {
+      "seconds": 72.95,
+      "ready": 4,
+      "desired": 4,
+      "cpu": [
+        {
+          "resource": {
+            "current": {
+              "averageUtilization": 2002,
+              "averageValue": "1001m"
+            },
+            "name": "cpu"
+          },
+          "type": "Resource"
+        }
+      ]
+    },
+    {
+      "seconds": 78.56,
+      "ready": 4,
+      "desired": 4,
+      "cpu": [
+        {
+          "resource": {
+            "current": {
+              "averageUtilization": 2002,
+              "averageValue": "1001m"
+            },
+            "name": "cpu"
+          },
+          "type": "Resource"
+        }
+      ]
+    },
+    {
+      "seconds": 84.18,
+      "ready": 4,
+      "desired": 4,
+      "cpu": [
+        {
+          "resource": {
+            "current": {
+              "averageUtilization": 2002,
+              "averageValue": "1001m"
+            },
+            "name": "cpu"
+          },
+          "type": "Resource"
+        }
+      ]
+    },
+    {
+      "seconds": 89.74,
+      "ready": 4,
+      "desired": 4,
+      "cpu": [
+        {
+          "resource": {
+            "current": {
+              "averageUtilization": 1996,
+              "averageValue": "998m"
+            },
+            "name": "cpu"
+          },
+          "type": "Resource"
+        }
+      ]
+    },
+    {
+      "seconds": 95.31,
+      "ready": 4,
+      "desired": 4,
+      "cpu": [
+        {
+          "resource": {
+            "current": {
+              "averageUtilization": 1996,
+              "averageValue": "998m"
+            },
+            "name": "cpu"
+          },
+          "type": "Resource"
+        }
+      ]
+    },
+    {
+      "seconds": 100.76,
+      "ready": 4,
+      "desired": 4,
+      "cpu": [
+        {
+          "resource": {
+            "current": {
+              "averageUtilization": 1996,
+              "averageValue": "998m"
+            },
+            "name": "cpu"
+          },
+          "type": "Resource"
+        }
+      ]
+    },
+    {
+      "seconds": 106.2,
+      "ready": 4,
+      "desired": 4,
+      "cpu": [
+        {
+          "resource": {
+            "current": {
+              "averageUtilization": 1082,
+              "averageValue": "541m"
+            },
+            "name": "cpu"
+          },
+          "type": "Resource"
+        }
+      ]
+    }
+  ],
+  "rollout_start": null,
+  "rollout_ready": null,
+  "job_succeeded": false,
+  "quota_after_load": {
+    "replicas": 4,
+    "requests": 24,
+    "accepted": 12,
+    "denied": 12,
+    "statuses": {
+      "200": 12,
+      "429": 12
+    },
+    "seconds": 0.886,
+    "retry_after": true
+  },
+  "scale_down_at": null
+}

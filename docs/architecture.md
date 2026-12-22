@@ -1,5 +1,7 @@
 # Architecture
 
+The [Kubernetes architecture](kubernetes.md) maps the same data plane to a Deployment, preserves the shared Redis quota, and keeps Prometheus behind a private metrics service. The Compose profiles continue to cover PostgreSQL-backed administration and the React console.
+
 ```mermaid
 flowchart LR
     C[Local clients] --> G1[Gateway A]

@@ -1,0 +1,14 @@
+{
+  "trial_started": "2026-12-22T14:59:36Z",
+  "next_trial_started": "2026-12-22T15:04:07Z",
+  "events": [
+    {
+      "at": "2026-12-22T15:02:48Z",
+      "message": "New size: 3; reason: All metrics below target"
+    },
+    {
+      "at": "2026-12-22T15:04:03Z",
+      "message": "New size: 2; reason: All metrics below target"
+    }
+  ]
+}

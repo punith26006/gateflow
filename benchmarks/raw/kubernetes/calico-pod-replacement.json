@@ -1,0 +1,6 @@
+{
+  "starting_ready": 2,
+  "ready_after": 2,
+  "survivor_http_status": 200,
+  "replacement_ready_seconds": 30.116
+}

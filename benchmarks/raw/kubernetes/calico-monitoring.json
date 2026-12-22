@@ -1,0 +1,6 @@
+{
+  "prometheus_up": 2,
+  "process_cpu_series": 2,
+  "grafana_panels": 5,
+  "datasource_health": "OK"
+}

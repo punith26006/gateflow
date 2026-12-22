@@ -1,0 +1,21 @@
+{
+  "initial_quota": {
+    "replicas": 4,
+    "requests": 24,
+    "accepted": 12,
+    "denied": 12,
+    "statuses": {
+      "200": 12,
+      "429": 12
+    },
+    "seconds": 0.356,
+    "retry_after": true
+  },
+  "authentication": {
+    "valid": 200,
+    "invalid": 401
+  },
+  "upstream_recovery_seconds": 42.876,
+  "pod_recovery_seconds": 4.581,
+  "redis_recovery_seconds": 24.576
+}

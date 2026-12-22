@@ -63,6 +63,10 @@ spec:
       labels:
         {{- include "gateflow.labels" $ | nindent 8 }}
         app.kubernetes.io/component: {{ $component }}
+      {{- if not $isPrometheus }}
+      annotations:
+        gateflow.io/dashboard-revision: {{ $.Files.Get "dashboards/gateflow.json" | sha256sum | quote }}
+      {{- end }}
     spec:
       automountServiceAccountToken: false
       securityContext:

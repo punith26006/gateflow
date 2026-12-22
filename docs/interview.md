@@ -405,3 +405,29 @@ Start with the core questions, then answer the advanced questions as tradeoffs. 
 - **Technical depth.** Reviewing the boundary exposed a metadata consistency gap. Defensive tests assert the corrected invariant, and no complete security claim follows.
 - **Source.** [ResponseCacheTest.java](../src/test/java/com/gateflow/proxy/ResponseCacheTest.java)
 - **Follow-up.** What remains dependent on correct origin metadata?
+
+## Kubernetes and cloud follow-ups
+
+### 51. Why can a pod be live while it is unready?
+
+Liveness asks whether Kubernetes should restart the process. Readiness asks whether a Service should send it traffic. A gateway can still answer its liveness endpoint while Redis is unavailable. Readiness fails so Service traffic stops, and the running process can reconnect without restarting. [Gateway probes](../charts/gateflow/templates/gateway.yaml)
+
+### 52. Why does adding replicas leave a shared quota unchanged?
+
+The replicas use the same Redis authority, quota namespace and policy key. Extra pods add routing capacity. Redis makes the read, refill and debit one atomic operation, so a 12-token burst remains 12 across all participating replicas. [Quota test](../k8s/probe.py)
+
+### 53. How do resource requests affect HPA?
+
+CPU utilization is measured relative to the requested CPU, so a 50m request and a 65% target imply about 32.5m per pod. The controller observes CPU samples and adjusts desired replicas within bounds. A small request makes a lab scale event visible and may be inappropriate for a production workload. [HPA](../charts/gateflow/templates/availability.yaml)
+
+### 54. What does a rolling update actually guarantee?
+
+`maxUnavailable: 0` keeps the Deployment from deliberately dropping available replicas below its target during replacement. Endpoint propagation, existing connections, a slow startup and backend failure can still affect requests. Keep load-generator drops, HTTP 429 and unexpected failures separate when judging a rollout. [Measured runs](evidence/KUBERNETES.md)
+
+### 55. Why do you test policy on the selected cluster?
+
+The Kubernetes API accepts NetworkPolicy objects regardless of the data plane's ability to enforce them. I test that an approved client can use the gateway while another client cannot reach either the data or metrics port. A controller error or mixed reachability requires investigation before shipping. [NetworkPolicy](../charts/gateflow/templates/network.yaml)
+
+### 56. Why keep Terraform and Helm separate?
+
+Terraform owns VPC and Kubernetes infrastructure. Helm installs workloads after authenticated cluster access exists. Separate lifecycles avoid bootstrapping a workload provider against a cluster that has yet to exist, and keep account credentials out of chart values. [Terraform configuration](../infra/terraform/digitalocean/main.tf)

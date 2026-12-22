@@ -92,6 +92,8 @@ For maintenance and interview practice, start with the [30-chapter learning guid
 
 The [Linux VM deployment profile](docs/cloud-deployment.md) adds a public read-only demo, TLS termination, private administration and a rollback rehearsal. The deployment readiness checklist in [STATUS.md](STATUS.md#deployment-deliverables) tracks the live URL and provider verification.
 
+The [Kubernetes runbook](docs/kubernetes.md) covers kind, Helm, Redis across replicas, HPA, monitoring, rolling updates and DigitalOcean Terraform validation. The [Kubernetes evidence](docs/evidence/KUBERNETES.md) includes measured local results and their limits.
+
 ## Configuration and limits
 
 [application.yml](src/main/resources/application.yml) supplies the startup seeds and static upstream allowlist. Compose activates the `control` profile. The PostgreSQL record is authoritative after initialization. The standalone profile can use a fixed YAML snapshot. Protected routes require configuration for every credential type they accept. Keep the generated credentials under Git-ignored `.local/` and use the same namespace, policies, and credentials on replicas that share Redis.

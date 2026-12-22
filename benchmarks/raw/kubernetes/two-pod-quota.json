@@ -1,0 +1,12 @@
+{
+  "replicas": 2,
+  "requests": 24,
+  "accepted": 12,
+  "denied": 12,
+  "statuses": {
+    "200": 12,
+    "429": 12
+  },
+  "seconds": 0.203,
+  "retry_after": true
+}

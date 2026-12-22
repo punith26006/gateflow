@@ -13,10 +13,15 @@ from lab import APP, Lab, NAMESPACE, ROOT
 
 
 def monitor(lab):
-    query = urlencode({"query": 'sum(up{job="gateflow"})'})
-    address = f"/api/v1/namespaces/{NAMESPACE}/services/{APP}-prometheus:http/proxy/api/v1/query?{query}"
-    samples = json.loads(lab.kube("get", "--raw", address, capture=True))["data"]["result"]
-    if len(samples) != 1 or float(samples[0]["value"][1]) < 2:
+    def value(expression):
+        query = urlencode({"query": expression})
+        address = f"/api/v1/namespaces/{NAMESPACE}/services/{APP}-prometheus:http/proxy/api/v1/query?{query}"
+        samples = json.loads(lab.kube("get", "--raw", address, capture=True))["data"]["result"]
+        return int(float(samples[0]["value"][1])) if len(samples) == 1 else 0
+
+    targets = value('sum(up{job="gateflow"})')
+    cpu_series = value('count(process_cpu_time_ns_total{job="gateflow"})')
+    if targets < 2 or cpu_series < 2:
         raise RuntimeError("Expected at least two gateway targets in Prometheus")
     with socket.socket() as listener:
         listener.bind(("127.0.0.1", 0))
@@ -42,14 +47,16 @@ def monitor(lab):
 
     try:
         lab.await_state(listening, 20, "private Grafana port-forward")
-        panels = len(grafana("/api/dashboards/uid/gateflow-kubernetes")["dashboard"]["panels"])
+        panels = grafana("/api/dashboards/uid/gateflow-kubernetes")["dashboard"]["panels"]
         datasource = grafana("/api/datasources/uid/gateflow/health")["status"]
-        assert panels >= 5 and datasource == "OK"
+        assert len(panels) >= 5 and datasource == "OK"
+        assert any("process_cpu_time_ns_total" in target.get("expr", "")
+                   for panel in panels for target in panel.get("targets", []))
     finally:
         forward.terminate()
         forward.wait(timeout=10)
-    results = {"prometheus_up": int(float(samples[0]["value"][1])),
-               "grafana_panels": panels, "datasource_health": datasource}
+    results = {"prometheus_up": targets, "process_cpu_series": cpu_series,
+               "grafana_panels": len(panels), "datasource_health": datasource}
     lab.save("monitoring.json", results)
     print(json.dumps(results), flush=True)
 
