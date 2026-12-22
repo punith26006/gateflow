@@ -1,0 +1,13 @@
+[INFO] Compiling 20 source files with javac [debug parameters release 21] to target\classes
+[INFO] Compiling 9 source files with javac [debug parameters release 21] to target\test-classes
+[INFO] Tests run: 3, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 1.732 s -- in com.gateflow.auth.RequestAuthenticationTest
+[INFO] Tests run: 2, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.317 s -- in com.gateflow.balance.RoundRobinTest
+[INFO] Tests run: 1, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 1.968 s -- in com.gateflow.proxy.AdmissionFilterTest
+[INFO] Tests run: 7, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 6.617 s -- in com.gateflow.proxy.ProxyClientTest
+[INFO] Tests run: 10, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.210 s -- in com.gateflow.proxy.ResponseCacheTest
+[INFO] Tests run: 1, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.515 s -- in com.gateflow.routing.GatewayConfigBindingTest
+[INFO] Tests run: 19, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.135 s -- in com.gateflow.routing.RouteTableTest
+[INFO] Tests run: 43, Failures: 0, Errors: 0, Skipped: 0
+[INFO] Tests run: 2, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 9.218 s -- in com.gateflow.ratelimit.RedisTokenBucketIT
+[INFO] Tests run: 2, Failures: 0, Errors: 0, Skipped: 0
+[INFO] BUILD SUCCESS

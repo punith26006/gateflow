@@ -1,19 +1,47 @@
-# GateFlow status
+# GateFlow delivery checklist
 
-Day 1 foundation and resilience checkpoint for December 22, 2026. See the [execution evidence](docs/evidence/2026-12-22.md) and [handoff](docs/handoff/DAY_1.md).
+The 41 deliverables below cover the guide and the ten added control-plane and dashboard requirements. See the [Day 1 evidence](docs/evidence/2026-12-22.md) and [Day 2 evidence](docs/evidence/DAY_2.md). Java file names refer to packages under `src/main/java/com/gateflow` or their corresponding test tree. Hosted CI and publication require a repository remote and the user's approval. All local checks use free tooling.
 
-| Feature | Status | Verification |
-| --- | --- | --- |
-| Java 21 WebFlux and five-service Compose topology | VERIFIED | Java 21 container build, both healthy replicas, local management ports |
-| Reverse proxy and immutable route validation | VERIFIED | JVM and live HTTP tests for routes, request forwarding, header filtering, status and byte limits |
-| API-key and JWT authentication | VERIFIED | Valid and invalid credentials, signature and algorithm checks, issuer, audience, expiry, duplicate credentials, and identity forwarding |
-| Shared Redis token bucket | VERIFIED | Deterministic Lua fixtures, Redis Testcontainers tests and simultaneous requests to both replicas |
-| Round robin and circuit breakers | VERIFIED | Concurrent balancing unit test, open and half-open tests, Compose upstream stop and recovery |
-| Bounded deadlines and safe failover | VERIFIED | Slow upstreams, alternate selection, failover budget and single-attempt mutation tests |
-| Actuator health and Prometheus-format metrics | VERIFIED | Local management endpoints, readiness during Redis failure, and metrics response on each replica |
-| GitHub Actions workflow | IMPLEMENTED_NOT_VERIFIED | Equivalent checks executed locally. GitHub-hosted jobs require authorized publication. |
-| Dedicated Prometheus and Grafana services | DEFERRED | Day 2 delivery |
-| Repeatable throughput benchmark and quantitative report | DEFERRED | Day 2 delivery |
-| Sliding window, least connections, caching, dynamic control plane | DEFERRED | Optional after P0 delivery evidence |
-
-Redis starts without persistence in the demo. A restart resets quota state. Circuits are per gateway process, and they derive health from live proxy attempts. The project runs a controlled HTTP/1.1 demo on localhost.
+| # | Deliverable | Status | Source | Acceptance and verification | Remaining limitation |
+| --- | --- | --- | --- | --- | --- |
+| 1 | Java 21 WebFlux scaffold and Maven Wrapper | VERIFIED | `pom.xml`, `.mvn/` | Clean wrapper build on Java 21, including a Git archive build. Day 1 passed. | Host build also verified with release 21 on Java 25. |
+| 2 | Local Compose topology and deterministic fixtures | VERIFIED | `compose.yaml`, `Dockerfile`, `demo/` | Two gateways, two upstreams and Redis healthy. Day 1 passed. | Expanded infrastructure tracked separately. |
+| 3 | Validated immutable routes and longest-prefix matching | VERIFIED | `GatewayConfig.java`, `RouteTable.java` | Reject duplicates and invalid origins, match on slash boundaries. JUnit and smoke passed. | Live updates tracked separately. |
+| 4 | Reactive HTTP proxy fidelity | VERIFIED | `GatewayHandler.java`, `ProxyClient.java` | Preserve method, path, query, body, status and appropriate headers. JUnit and live HTTP passed. | Bounded HTTP/1.1 payloads. |
+| 5 | Trusted upstream origin and path validation | VERIFIED | `GatewayConfig.java`, `RequestTarget.java` | Allowlisted origins, literal path rules and no redirect following. JVM and live route tests passed. | Operator owns DNS and origin trust. |
+| 6 | Header and credential isolation | VERIFIED | `ProxyHeaders.java`, `GatewayHandler.java` | Strip hop-by-hop, nominated, credential and identity headers. Rebuild verified identity and disable protected response caching. Smoke passed. | Upstream network isolation is required. |
+| 7 | Resource limits and graceful shutdown | VERIFIED | `AdmissionFilter.java`, `NettyLimits.java`, `application.yml` | Request/response caps, bounded admission and connection wait, cancellation releases slots. JVM and smoke passed. | Whole bounded bodies are buffered. |
+| 8 | API-key authentication | VERIFIED | `RequestAuthentication.java` | Digest comparison, valid, invalid and duplicate credential checks. JVM and smoke passed. | Operator-managed key rotation. |
+| 9 | JWT authentication | VERIFIED | `RequestAuthentication.java` | Signature, algorithm, issuer, audience, expiry, subject and not-before enforced. JVM and smoke passed. | Single configured HS256 issuer. |
+| 10 | Explicit public routes and verified quota identities | VERIFIED | `RequestAuthentication.java`, `GatewayHandler.java` | Anonymous and verified identities isolated. JVM and smoke passed. | Public bucket is shared across anonymous callers. |
+| 11 | Atomic token bucket | VERIFIED | `RedisTokenBucket.java`, `lua/token-bucket.lua` | Redis time, atomic debit, capped refill and TTL. Deterministic Lua and Redis integration passed. | Redis primary is the quota authority. |
+| 12 | Two-replica quota consistency | VERIFIED | `RedisTokenBucket.java`, `demo/manage.py` | Split shared burst. Day 1 observed 12 admissions and 22 denials. | Redis restart resets ephemeral demo state. |
+| 13 | Quota rejection and Redis outage handling | VERIFIED | `QuotaLimiter.java`, `GatewayHandler.java` | 429 with Retry-After, 503 during Redis outage, recovery. Day 1 passed on both replicas. | Timed-out or canceled debit can consume a token. |
+| 14 | Thread-safe round robin | VERIFIED | `RoundRobin.java`, `ProxyClient.java` | Exact concurrent distribution and alternation. JVM and smoke passed. | Cursor is per gateway. |
+| 15 | Bounded upstream deadlines | VERIFIED | `ProxyClient.java`, `application.yml` | Connect, response and handler deadlines. JVM timeout and live 504 passed. | Deadline includes pool wait and response buffering. |
+| 16 | Circuit breaker and recovery | VERIFIED | `Upstream.java`, `ProxyClient.java` | Open, half-open and close. JVM and live outage passed. | Passive health and local state. |
+| 17 | Safe failover and mutation protection | VERIFIED | `ProxyClient.java`, `ProxyClientTest.java` | One alternate for empty GET/HEAD, no mutation replay after close or timeout. JVM and smoke passed. | Client-side idempotency is application-specific. |
+| 18 | Automated correctness, concurrency and fault tests | VERIFIED | `src/test/`, `src/redis-it/`, `demo/manage.py` | Day 1 passed 30 standard and two Redis tests plus the live smoke suite. | Expanded tests tracked alongside their features. |
+| 19 | Restricted Actuator health and bounded metrics | VERIFIED | `GatewayMetrics.java`, `application.yml` | Separate management ports, readiness/liveness and both Prometheus-format endpoints verified. | Metrics describe handler latency and passive upstream state. |
+| 20 | Prometheus server and live scraping | VERIFIED | `infra/prometheus.yml`, `demo/manage.py` | Live smoke found both scrape targets UP and queried recorded request counts. | Local retention and scrape intervals. |
+| 21 | Grafana provisioning and overview | VERIFIED | `infra/grafana/`, `compose.yaml` | Live API returned the provisioned GateFlow dashboard with four panels and its Prometheus datasource. | Local viewer access. |
+| 22 | Reproducible benchmark with raw outputs | VERIFIED | `benchmarks/run.py`, `benchmarks/run.js`, `benchmarks/raw/day2-p0/` | Completed all 27 trials with k6 summaries, resource samples, latency and separate errors/429 counts. | P0 local benchmark, shared host activity, one unclassified sample, high error rates at 100 VUs. |
+| 23 | CI and optional integration jobs | IMPLEMENTED_NOT_VERIFIED | `.github/workflows/ci.yml` | Java 21 default verify and manually dispatched Compose tests. Equivalent Day 1 commands passed locally. | Hosted runs require publication. |
+| 24 | Architecture, ADRs and failure documentation | VERIFIED | `docs/architecture.md`, `docs/ADRs/`, `README.md` | Architecture diagram, startup and API commands, explicit policy decisions and failure behavior documented. | Deployment guidance focuses on a private local demo. |
+| 25 | Reproducible local walkthrough and recorded demo | VERIFIED | `docs/demo.md`, `docs/evidence/media/`, `dashboard/tests/routes.spec.ts` | Playwright recorded a real dashboard session and verified both gateways. Reproducible fault walkthrough documented. | Recording is local and silent. |
+| 26 | Interview notes and code walkthrough | VERIFIED | `docs/handoff/DAY_1.md`, `docs/interview.md` | 30 project questions, five scale scenarios and five code paths documented. | Questions reflect this implementation. |
+| 27 | Evidence-based resume draft | VERIFIED | `docs/resume.md` | Stack, three non-metric bullets and a documented quota example. | Public URLs await publication approval. |
+| 28 | Sliding-window limiter | VERIFIED | `RedisTokenBucket.java`, `lua/sliding-window.lua`, `demo/test_sliding_window.lua` | Exact boundary, TTL, rollback and capped storage verified. Shared live window admitted three of ten across both gateways. | 10,000 stored events maximum per active bucket. |
+| 29 | Least-connections balancing | VERIFIED | `ProxyClient.java`, `ProxyClientTest.java`, `Upstream.java` | JVM fixture routed around a busy upstream and cancellation released its in-flight slot. | Loads are per gateway and sampled for selection. |
+| 30 | Controlled public response caching | VERIFIED | `ResponseCache.java`, `ResponseCacheTest.java`, `demo/control_test.py` | Positive cache hits, query and Vary isolation, credentials and private/cookie exclusions, origin TTL tested. | Per-replica cache, maximum 60-second configured TTL. |
+| 31 | Release audit, clean checkout and publication handoff | PARTIAL | `docs/evidence/FINAL.md`, `docs/handoff/DAY_2.md` | Local evidence, clean archive builds, secret review and reproducible handoff. | License decision and public repository publication remain pending approval. |
+| 32 | PostgreSQL-backed persistent route control plane | VERIFIED | `RouteStore.java`, `infra/postgres/001-control.sql`, `compose.yaml` | Live control tests verified data through database recreation and replica restart. | Single local primary and one document. |
+| 33 | Reactive Spring Data R2DBC access | VERIFIED | `pom.xml`, `RouteStore.java`, `application.yml` | Live read, write, atomic conflict and outage tests used R2DBC. | Connection pool capped at eight per replica. |
+| 34 | Live route activation without gateway restart | VERIFIED | `RouteTable.java`, `RouteControl.java` | Live create, edit, disable, re-enable and delete changed proxy behavior without restart. | In-flight requests retain their selected snapshot. |
+| 35 | Consistent propagation across both replicas | VERIFIED | `RouteTable.java`, `RouteControl.java`, `demo/control_test.py` | Both replicas served the same committed revision after each change. JVM snapshot cannot roll back. | Eventual convergence on 500 ms polls. |
+| 36 | Authenticated route management REST API | VERIFIED | `ControlApi.java`, `demo/control_test.py` | Rejects invalid credentials and missing preconditions, supports authenticated writes and rejects stale revisions. | One local administrator role. |
+| 37 | React, TypeScript and Tailwind administration UI | VERIFIED | `dashboard/package-lock.json`, `dashboard/src/main.tsx`, `dashboard/src/styles.css` | Locked production build and Playwright localhost session passed. | Administrator token stays in browser memory for the session. |
+| 38 | Create, edit, enable, disable and delete from UI | VERIFIED | `dashboard/src/main.tsx`, `dashboard/tests/routes.spec.ts`, `ControlApi.java` | Playwright exercised all five transitions and asserted proxy behavior on both replicas. | UI reloads the current snapshot after an edit conflict. |
+| 39 | Dashboard health, counts, quotas and circuit states | VERIFIED | `dashboard/src/api.ts`, `dashboard/src/main.tsx`, `ControlApi.java` | Live dashboard showed request counters and configured limits. Browser test checked both replica rows and circuit state. | Scraped data can lag and health is passive. |
+| 40 | Validation before configuration activation | VERIFIED | `GatewayConfig.java`, `ManagedRoute.java`, `RouteControl.java` | Live invalid origins, reserved paths, duplicate prefix and invalid cache policy leave the prior revision intact. | Database rows are validated again on read. |
+| 41 | Concurrent updates, invalid config and PostgreSQL failure tests | VERIFIED | `demo/control_test.py`, `RouteTableTest.java` | One live race winner and one 412. Invalid proposals were rejected. A warm replica served the snapshot, a cold replica returned 503, and both converged after database recreation. | Compose tests exercise failure of a single primary. |

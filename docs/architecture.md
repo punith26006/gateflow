@@ -10,10 +10,14 @@ flowchart LR
     G1 --> U2[Upstream B]
     G2 --> U1
     G2 --> U2
-    O[Local scraper] --> M1[Gateway A management]
+    O[Prometheus] --> M1[Gateway A management]
     O --> M2[Gateway B management]
     G1 -. metrics .-> M1
     G2 -. metrics .-> M2
+    UI[React administration] --> G1
+    G1 --> DB[(PostgreSQL route revision)]
+    G2 --> DB
+    D[Grafana] --> O
 ```
 
 ## Routing and trust
@@ -31,6 +35,16 @@ Redis stores one bucket per namespace, route, and verified identity. The Lua scr
 Each gateway keeps an atomic per-route round-robin cursor and a per-upstream Resilience4j breaker. An open breaker skips the endpoint. At the end of a two-second open interval, the next eligible request can make a single half-open probe. Four observations and a failure rate of at least 50% open the breaker. Transport and 5xx results count as failures. An empty-body GET or HEAD may use one alternate after a transport failure, timeout, or upstream 502/503/504. A mutation makes one network attempt at most. The Redis debit happens once regardless of failover.
 
 The default per-attempt deadline is 1 s, the handler deadline is 3 s, and the connect and quota deadlines are each 400 ms. Request and response buffering are capped at 256 KiB and 1 MiB, admission at 64 requests per replica, and connection-pool waiting at 64 per origin. Netty write timeouts and graceful shutdown bound resource retention. A gateway can return an ambiguous result after an upstream accepted a mutation and lost the response. Use application-level idempotency for operations that need safe client retries.
+
+## Route activation
+
+The control plane persists one document and monotonically increasing revision using Spring Data R2DBC. A write reads the current document, validates the whole proposal against the fixed upstream allowlist, then atomically replaces the row if its revision matches `If-Match`. Concurrent writers using the same revision produce one winner. Each gateway atomically publishes its own immutable route table only after reading and validating a committed revision. In-flight requests retain their selected policy. The 500 ms polling loop converges healthy replicas with bounded polling delay and no database query in the request routing path. A short version skew is possible after a write. Cold replicas return 503 until they load a persisted snapshot. Warm replicas keep the last valid snapshot during a PostgreSQL outage. [Spring Data R2DBC](https://docs.spring.io/spring-data/relational/reference/4.0/r2dbc/entity-persistence.html)
+
+## Optional policies
+
+Least connections sorts a snapshot of local in-flight counts. Round robin supplies tie order. Counts release on completion, failure, and cancellation. Redis supports an exact sliding window using a sorted set of admitted requests in `(now - window, now]`. Each set holds at most the configured capacity with a TTL. Quota policy parameters are in the key so replicas processing different revisions cannot write incompatible algorithms or refill rates into the same state.
+
+Caching requires a public, explicitly enabled route. A bodyless request must be GET and carry no credentials, cookies, range or conditional directives. The bounded local cache covers raw path and query plus Accept, Accept-Language and Accept-Encoding. The origin must declare public freshness with a positive max-age. Cookies, private/no-store/no-cache directives, unexpected Vary headers and error responses prevent storage. Freshness is limited by both route configuration and origin policy. Cache hits still spend one shared quota token.
 
 ## Health and observability
 

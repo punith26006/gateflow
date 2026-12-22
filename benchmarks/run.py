@@ -7,6 +7,7 @@ import json
 import os
 from pathlib import Path
 import platform
+import re
 import subprocess
 import sys
 import time
@@ -22,7 +23,7 @@ TARGETS = {
 }
 
 
-def matrix(output, clients, warm, steady, repeats, start):
+def matrix(output, clients, warm, steady, repeats, resume, resume_image):
     credentials()
     output.mkdir(parents=True, exist_ok=True)
     env = os.environ | {"GATEFLOW_BENCH_OUTPUT": str(output)}
@@ -32,7 +33,29 @@ def matrix(output, clients, warm, steady, repeats, start):
     def compose(*args, **options):
         return subprocess.run(command + list(args), cwd=ROOT, env=env, check=True, **options)
 
-    metadata = {"platform": platform.platform(), "hostLogicalCpus": os.cpu_count(),
+    metadata_file = output / "environment.json"
+    if resume:
+        metadata = json.loads(metadata_file.read_text(encoding="utf-8"))
+        image_id = metadata["gatewayImage"]
+        if not re.fullmatch(r"sha256:[a-f0-9]{64}", image_id):
+            raise ValueError("Invalid recorded gateway image ID")
+        alias = f"gateflow-bench-source:{image_id[7:19]}"
+        if resume_image:
+            env["GATEFLOW_BENCH_IMAGE"] = resume_image
+            metadata.setdefault("resumeGatewayImages", []).append(image_identifier(resume_image))
+        else:
+            env["GATEFLOW_BENCH_IMAGE"] = alias
+        metadata.setdefault("resumeUtc", []).append(time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()))
+        write_summary(output)
+    else:
+        if metadata_file.exists():
+            raise FileExistsError(metadata_file)
+        gateway_image = env.get("GATEFLOW_BENCH_IMAGE", "gateflow-local:0.1.0")
+        image_id = image_identifier(gateway_image)
+        alias = f"gateflow-bench-source:{image_id[7:19]}"
+        subprocess.run(["docker", "image", "tag", gateway_image, alias], check=True)
+        env["GATEFLOW_BENCH_IMAGE"] = alias
+        metadata = {"platform": platform.platform(), "hostLogicalCpus": os.cpu_count(),
                 "startedUtc": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
                 "docker": subprocess.check_output(
                     ["docker", "info", "--format", "{{.ServerVersion}} CPUs={{.NCPU}} RAM={{.MemTotal}}"],
@@ -40,20 +63,20 @@ def matrix(output, clients, warm, steady, repeats, start):
                 "k6Image": subprocess.check_output(
                     ["docker", "image", "inspect", "grafana/k6:1.7.1", "--format", "{{index .RepoDigests 0}}"],
                     text=True).strip(),
-                "gatewayImage": subprocess.check_output(
-                    ["docker", "image", "inspect", "gateflow-local:0.1.0", "--format", "{{.Id}}"],
-                    text=True).strip()}
-    (output / "environment.json").write_text(json.dumps(metadata, indent=2) + "\n", encoding="utf-8")
-    if start:
-        compose("up", "-d", "--wait", "--wait-timeout", "90", "--no-build", "gateway-a", "gateway-b")
+                "gatewayImage": image_id}
+    metadata_file.write_text(json.dumps(metadata, indent=2) + "\n", encoding="utf-8")
     try:
+        compose("up", "-d", "--wait", "--wait-timeout", "90", "--no-build", "gateway-a", "gateway-b")
         for vus in clients:
             for repeat in range(1, repeats + 1):
                 for topology, urls in TARGETS.items():
                     name = f"{topology}-{vus:03d}vu-r{repeat}"
                     result = output / (name + ".json")
                     if result.exists():
-                        raise FileExistsError(result)
+                        expected = {"topology": topology, "vus": vus, "warmupSeconds": warm, "steadySeconds": steady}
+                        if not resume or json.loads(result.read_text(encoding="utf-8"))["metadata"] != expected:
+                            raise ValueError(f"Existing result does not match the planned trial: {name}")
+                        continue
                     print(f"Running {name} ({warm}s warm-up, {steady}s measured)", flush=True)
                     with ThreadPoolExecutor(max_workers=1) as observer:
                         resources = observer.submit(sample_resources, warm + steady / 2) if steady >= 30 else None
@@ -69,12 +92,11 @@ def matrix(output, clients, warm, steady, repeats, start):
                         raise RuntimeError(f"No raw summary for {name}")
                     write_summary(output)
     finally:
-        if start:
-            compose("down")
+        compose("down")
 
 
 def write_summary(output):
-    fields = ["run", "topology", "vus", "requests", "successes", "429", "errors", "error_percent",
+    fields = ["run", "topology", "vus", "requests", "successes", "429", "errors", "unclassified", "error_percent",
               "rps", "success_rps", "p50_ms", "p95_ms", "p99_ms", "success_p95_ms"]
     with (output / "summary.csv").open("w", newline="", encoding="utf-8") as target:
         rows = csv.writer(target)
@@ -84,10 +106,12 @@ def write_summary(output):
             meta, m = result["metadata"], result["metrics"]
             count, ok, limited, errors = (m[metric]["values"]["count"] for metric in
                                          ("steady_requests", "steady_successes", "steady_429", "steady_errors"))
-            assert count > 0 and count == ok + limited + errors
+            unclassified = count - ok - limited - errors
+            if not count > 0 or not 0 <= unclassified <= meta["vus"]:
+                raise ValueError(f"Inconsistent measurement counters in {path.name}")
             lat = m["steady_latency"]["values"]
             ok_lat = m.get("steady_success_latency", {}).get("values", {})
-            rows.writerow([path.stem, meta["topology"], meta["vus"], count, ok, limited, errors,
+            rows.writerow([path.stem, meta["topology"], meta["vus"], count, ok, limited, errors, unclassified,
                            round(100 * errors / count, 3), round(count / meta["steadySeconds"], 2),
                            round(ok / meta["steadySeconds"], 2), round(lat["med"], 3),
                            round(lat["p(95)"], 3), round(lat["p(99)"], 3), ok_lat.get("p(95)")])
@@ -103,10 +127,19 @@ def sample_resources(delay):
         return []
 
 
+def image_identifier(reference):
+    return subprocess.check_output(["docker", "image", "inspect", reference, "--format", "{{.Id}}"],
+                                   text=True).strip()
+
+
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("output", type=Path)
     parser.add_argument("--quick", action="store_true")
+    parser.add_argument("--resume", action="store_true")
+    parser.add_argument("--resume-image", help="Explicit replacement reference if the original image is unavailable")
     args = parser.parse_args()
+    if args.resume_image and not args.resume:
+        parser.error("--resume-image requires --resume")
     matrix(args.output.resolve(), [10] if args.quick else [10, 50, 100],
-           2 if args.quick else 10, 3 if args.quick else 30, 1 if args.quick else 3, True)
+           2 if args.quick else 10, 3 if args.quick else 30, 1 if args.quick else 3, args.resume, args.resume_image)

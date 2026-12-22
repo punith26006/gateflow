@@ -1,6 +1,6 @@
 # GateFlow
 
-GateFlow is a Java 21 reverse proxy for controlled HTTP APIs. Two independent WebFlux gateway instances authenticate requests, share quotas in Redis, and balance traffic across two upstreams. See [STATUS.md](STATUS.md) for the current verification state.
+GateFlow is a Java 21 reverse proxy for controlled HTTP APIs. Its two WebFlux replicas authenticate requests, share quotas in Redis, and balance traffic across two upstreams. PostgreSQL stores versioned route configuration. The React console edits routes and shows operational data. See the [41-item checklist](STATUS.md) for verification status.
 
 ## Local demo
 
@@ -9,16 +9,25 @@ Install Docker with Compose v2 or newer and Python 3.10 or newer. The Docker bui
 ```powershell
 python demo/manage.py up
 python demo/manage.py smoke --faults
+python demo/control_test.py
 ```
 
-The first command builds and tests the gateway image, generates per-workspace demo credentials, and waits for all five services to become healthy. The second checks both replicas, runs a concurrent quota burst, and temporarily stops the demo upstreams and Redis to test recovery. It restores the affected containers. Use `python demo/manage.py down` to remove the demo containers and networks.
+The first command builds the Java and dashboard images, generates per-workspace demo credentials, and waits for Compose services. The second verifies request handling, the shared quota, observability and failure recovery. The third verifies PostgreSQL writes, propagation and recovery and temporarily recreates the PostgreSQL container with its existing volume. Use `python demo/manage.py down` to stop the demo. The named PostgreSQL volume retains routes after shutdown.
 
 | Listener | Gateway A | Gateway B |
 | --- | --- | --- |
 | API | `127.0.0.1:8080` | `127.0.0.1:8081` |
 | Health and metrics | `127.0.0.1:9091` | `127.0.0.1:9092` |
 
-The demo starts Redis and both upstreams on a private network without host ports. If a host port is in use, set the corresponding override from [.env.example](.env.example) in the same shell for both `up` and `smoke`.
+| Local service | Listener |
+| --- | --- |
+| React administration | [127.0.0.1:3001](http://127.0.0.1:3001) |
+| Prometheus | [127.0.0.1:9090](http://127.0.0.1:9090) |
+| Grafana dashboard | [GateFlow Operations](http://127.0.0.1:3000/d/gateflow) |
+
+PostgreSQL, Redis and the upstreams have no host ports in the demo. If a host port is in use, set the corresponding override from [.env.example](.env.example) in the same shell for both `up` and `smoke`.
+
+The demo gives PostgreSQL a stable address on a dedicated internal network so a database container recreation preserves the address cached by warm replicas. If the default subnet overlaps another Docker network, set both `GATEFLOW_DB_SUBNET` and `GATEFLOW_DB_ADDRESS` to an available subnet and an address within it.
 
 ```powershell
 Invoke-RestMethod 'http://127.0.0.1:8080/api/catalog?item=42'
@@ -62,10 +71,27 @@ docker compose --env-file .local/demo.env config --quiet
 
 On Linux or macOS, use `./mvnw`. The default CI workflow runs the first Maven command. The manually triggered Compose job adds the Redis integration profile and the fault smoke test.
 
+## Route administration
+
+Open the React console and use the `admin_token` from the ignored `.local/demo-credentials.json` file. The console keeps the credential in memory for its current session. Use **New route** to select a path, methods, access mode, upstreams and quota. Enable or disable an existing route without deleting it. **Upstreams** shows scraped replica and circuit state.
+
+The management API uses an administrator Bearer token distinct from data-plane credentials. `GET /control/routes` returns the current record and revision ETag. `POST /control/routes`, `PUT /control/routes/{id}`, and `DELETE /control/routes/{id}` require that ETag in `If-Match`. A stale write receives 412. `GET /control/state` reports the contacted replica’s active revision and source health. A healthy peer normally polls every 500 ms. A database outage stops writes while running replicas keep their last validated snapshots.
+
+```powershell
+$demo = Get-Content -Raw .local/demo-credentials.json | ConvertFrom-Json
+$adminHeaders = @{ Authorization = "Bearer $($demo.admin_token)" }
+Invoke-RestMethod 'http://127.0.0.1:8080/control/routes' -Headers $adminHeaders
+Invoke-RestMethod 'http://127.0.0.1:8081/control/state' -Headers $adminHeaders
+```
+
+## Benchmarks and walkthrough
+
+See the [k6 results and procedure](benchmarks/README.md), the [recorded demo](docs/demo.md), the [Day 2 handoff](docs/handoff/DAY_2.md), and the [release audit](docs/evidence/FINAL.md).
+
 ## Configuration and limits
 
-[application.yml](src/main/resources/application.yml) is the startup configuration. Use external Spring Boot configuration for separate environments. Each protected route requires configuration for every credential type it accepts. The bundled demo generates a local API key and signing key under Git-ignored `.local/`. Set a distinct quota namespace for an independent deployment and use the same route IDs, quota settings, and credentials on replicas that share Redis.
+[application.yml](src/main/resources/application.yml) supplies the startup seeds and static upstream allowlist. Compose activates the `control` profile. The PostgreSQL record is authoritative after initialization. The standalone profile can use a fixed YAML snapshot. Protected routes require configuration for every credential type they accept. Keep the generated credentials under Git-ignored `.local/` and use the same namespace, policies, and credentials on replicas that share Redis.
 
-GateFlow buffers bounded HTTP/1.1 payloads and keeps breaker state locally. The demo runs plaintext HTTP on localhost, uses a single ephemeral Redis primary, and has no active upstream health probes. For production-facing traffic, use TLS termination and enforce network access to Redis, upstreams, and Actuator. WebSocket, CONNECT, streaming responses, dynamic configuration reloads, and browser-session proxying are outside the Day 1 contract.
+GateFlow buffers bounded HTTP/1.1 payloads and keeps breaker state, least-connections counts, and optional response cache entries locally. The demo runs plaintext HTTP on localhost, uses a single PostgreSQL primary and one ephemeral Redis primary, and infers upstream availability from traffic. A production-facing deployment needs TLS and stricter network and database isolation. WebSocket, CONNECT, streaming responses and browser-session proxying are outside the supported contract.
 
 See [architecture and decisions](docs/architecture.md), [Day 1 test evidence](docs/evidence/2026-12-22.md), and the [Day 1 handoff](docs/handoff/DAY_1.md).

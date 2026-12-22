@@ -9,7 +9,9 @@
 - [x] Verify round robin, breakers, deadlines, and safe GET/HEAD failover.
 - [x] Run clean build, security checks, failure tests, and topology smoke tests.
 - [x] Record Day 1 evidence, review local commits, and write the handoff.
-- [ ] Complete delivery evidence, benchmark, and portfolio documentation in the next checkpoint.
+- [x] Complete delivery evidence, benchmark, and portfolio documentation.
+- [x] Verify versioned PostgreSQL route management and the React console on both replicas.
+- [x] Run the expanded quota, cache, balancing and database outage scenarios.
 
 | Risk | Response |
 | --- | --- |

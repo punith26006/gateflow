@@ -1,7 +1,7 @@
 name: gateflow-bench
 
 x-benchmark-gateway: &benchmark-gateway
-  image: gateflow-local:0.1.0
+  image: ${GATEFLOW_BENCH_IMAGE:-gateflow-local:0.1.0}
   pull_policy: never
   environment:
     SPRING_CONFIG_ADDITIONAL_LOCATION: file:/benchmark/
