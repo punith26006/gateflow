@@ -16,6 +16,7 @@ class EchoHandler(BaseHTTPRequestHandler):
 
     def handle_request(self):
         target = urlsplit(self.path)
+        cacheable_path = "/cached/" in target.path
         length = int(self.headers.get("Content-Length", 0))
         if length > 1_048_576:
             self.send_error(413)
@@ -35,7 +36,7 @@ class EchoHandler(BaseHTTPRequestHandler):
             "query": target.query,
             "body": body.decode("utf-8", errors="replace"),
             "identity": self.headers.get("X-GateFlow-Identity"),
-            "clientHeader": self.headers.get("X-Demo-Client"),
+            "clientHeader": None if cacheable_path else self.headers.get("X-Demo-Client"),
             "credentialsPresent": any(self.headers.get(header) is not None for header in
                                       ("Authorization", "X-Api-Key", "Proxy-Authorization", "Cookie")),
             "untrustedContextPresent": any(self.headers.get(header) is not None for header in
@@ -45,7 +46,7 @@ class EchoHandler(BaseHTTPRequestHandler):
         self.send_header("Content-Type", "application/json")
         self.send_header("Content-Length", str(len(data)))
         self.send_header("X-Demo-Upstream", upstream)
-        if "/cached/" in target.path:
+        if cacheable_path:
             self.send_header("Cache-Control", "public, max-age=1")
             self.send_header("Vary", "Accept-Language")
         if target.path.endswith("/private"):

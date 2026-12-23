@@ -58,6 +58,7 @@ function text(value: unknown) {
 }
 
 function App() {
+  const session = useRef<object | null>(null)
   const [token, setToken] = useState('')
   const [snapshot, setSnapshot] = useState<Snapshot | null>(null)
   const [state, setState] = useState<State | null>(null)
@@ -75,10 +76,12 @@ function App() {
   }, [])
 
   const refresh = useCallback(async () => {
-    if (!token) return
+    const activeSession = session.current
+    if (!token || !activeSession) return
     const results = await Promise.allSettled([
       api<Snapshot>(token, 'routes'), api<State>(token, 'state'), api<Metrics>(token, 'metrics'),
     ] as const)
+    if (session.current !== activeSession) return
     if (results[0].status === 'fulfilled') applySnapshot(results[0].value)
     setState(results[1].status === 'fulfilled' ? results[1].value : null)
     setMetrics(results[2].status === 'fulfilled' ? results[2].value : null)
@@ -92,7 +95,12 @@ function App() {
   }, [token, refresh])
 
   if (!token || !snapshot) {
-    return <Login onLogin={(value, data) => { setToken(value); setSnapshot(data); setProblem('') }} />
+    return <Login onLogin={(value, data) => {
+      session.current = {}
+      setToken(value)
+      setSnapshot(data)
+      setProblem('')
+    }} />
   }
 
   const filtered = snapshot.routes.filter(route => `${route.id} ${route.prefix}`.toLowerCase().includes(search.toLowerCase()))
@@ -102,18 +110,22 @@ function App() {
   const circuitStates = metrics?.circuits ?? []
 
   async function mutate(method: string, route: Route, revision: number) {
+    const activeSession = session.current
+    if (!activeSession) return
     setBusy(true)
     setProblem('')
     setNotice('')
     try {
       const endpoint = method === 'POST' ? 'routes' : `routes/${encodeURIComponent(route.id)}`
       const result = await api<Snapshot>(token, endpoint, { method, revision, route: method === 'DELETE' ? undefined : route })
+      if (session.current !== activeSession) return
       applySnapshot(result)
       setEditor(null)
       setDeleting(null)
       setNotice(method === 'DELETE' ? `Deleted ${route.id}.` : `Saved ${route.id}.`)
       void refresh()
     } catch (failure) {
+      if (session.current !== activeSession) return
       setProblem(text(failure))
       if (failure instanceof ApiError && failure.status === 412) {
         setEditor(null)
@@ -121,11 +133,12 @@ function App() {
         void refresh()
       }
     } finally {
-      setBusy(false)
+      if (session.current === activeSession) setBusy(false)
     }
   }
 
   function signOut() {
+    session.current = null
     setToken('')
     setSnapshot(null)
     setState(null)
@@ -134,6 +147,7 @@ function App() {
     setDeleting(null)
     setNotice('')
     setProblem('')
+    setBusy(false)
     setSearch('')
     setView('routes')
   }

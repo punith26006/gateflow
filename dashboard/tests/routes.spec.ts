@@ -125,3 +125,61 @@ test('mobile console shows sign-in errors and keeps the viewport usable', async 
   await page.getByRole('button', { name: 'Upstreams' }).click()
   await expect(page.getByRole('heading', { name: 'Upstream health' })).toBeVisible()
 })
+
+test('a delayed route update from before sign-out cannot change the new session', async ({ page, request }) => {
+  const token = adminToken()
+  const id = `ui-session-${randomBytes(4).toString('hex')}`
+  const headers = { Authorization: `Bearer ${token}` }
+  const endpoint = '/control/routes'
+  const listing = await request.get(endpoint, { headers })
+  expect(listing.ok()).toBeTruthy()
+  const fixture = (await listing.json()).routes.find((route: { id: string }) => route.id === 'catalog')
+  expect(fixture).toBeDefined()
+  const created = await request.post(endpoint, {
+    headers: { ...headers, 'If-Match': listing.headers()['etag'] },
+    data: { ...fixture, id, prefix: `/${id}` },
+  })
+  expect(created.status()).toBe(201)
+
+  let release = () => {}
+  let reportStatus = (_status: number) => {}
+  const held = new Promise<void>(resolveResponse => { release = resolveResponse })
+  const upstreamStatus = new Promise<number>(resolveStatus => { reportStatus = resolveStatus })
+  const updatePath = `${endpoint}/${id}`
+  async function signIn() {
+    await page.getByLabel('Administrator token').fill(token)
+    await page.getByRole('button', { name: 'Sign in' }).click()
+    await expect(page.getByRole('heading', { name: 'Route configuration' })).toBeVisible()
+  }
+
+  try {
+    await page.goto('/')
+    await signIn()
+    await page.route(`**${updatePath}`, async route => {
+      const response = await route.fetch()
+      reportStatus(response.status())
+      await held
+      await route.fulfill({ response })
+    }, { times: 1 })
+    const row = page.getByRole('row').filter({ hasText: id })
+    await row.getByRole('button', { name: 'Disable' }).click()
+    expect(await upstreamStatus).toBe(200)
+    await page.getByRole('button', { name: 'Sign out' }).click()
+    await signIn()
+    await expect(row).toContainText('Disabled')
+    await page.getByRole('button', { name: 'New route' }).click()
+    const delivered = page.waitForEvent('requestfinished', req => req.url().endsWith(updatePath))
+    release()
+    await delivered
+    await page.evaluate(() => new Promise<void>(resolveFrame =>
+      requestAnimationFrame(() => requestAnimationFrame(() => resolveFrame()))))
+    await expect(page.getByRole('dialog')).toBeVisible()
+    await expect(page.getByText(`Saved ${id}.`)).toHaveCount(0)
+  } finally {
+    release()
+    const latest = await request.get(endpoint, { headers })
+    if (latest.ok()) {
+      await request.delete(updatePath, { headers: { ...headers, 'If-Match': latest.headers()['etag'] } })
+    }
+  }
+})

@@ -1,8 +1,12 @@
 /target/
 /.local/
-/.env
-/.env.*
-!/.env.example
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.pfx
+*.p12
 /.idea/
 /.vscode/
 *.iml

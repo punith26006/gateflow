@@ -178,8 +178,10 @@ class ControlChecks:
         port = PORTS[0]
         path = cache["prefix"] + "/cached/echo?a=1"
         headers = {"Accept-Language": "en"}
-        assert expect(request(port, path, headers=headers), 200, "cache miss")[0]["x-gateflow-cache"] == "MISS"
-        assert expect(request(port, path, headers=headers), 200, "cache hit")[0]["x-gateflow-cache"] == "HIT"
+        miss, first = expect(request(port, path, headers=headers | {"X-Demo-Client": "fixture-a"}), 200, "cache miss")
+        hit, second = expect(request(port, path, headers=headers | {"X-Demo-Client": "fixture-b"}), 200, "cache hit")
+        assert miss["x-gateflow-cache"] == "MISS" and hit["x-gateflow-cache"] == "HIT"
+        assert first == second and json.loads(first)["clientHeader"] is None
         assert expect(request(port, path + "2", headers=headers), 200, "query isolation")[0]["x-gateflow-cache"] == "MISS"
         assert expect(request(port, path, headers={"Accept-Language": "fr"}), 200, "Vary isolation")[0]["x-gateflow-cache"] == "MISS"
         for credentials_header in ({"Authorization": "Bearer fixture"}, {"Cookie": "fixture=1"}, {"X-API-Key": "fixture"}):
