@@ -1,3 +1,6 @@
-FROM nginxinc/nginx-unprivileged:stable-alpine@sha256:f5116ed4606f3eb015dd4a8e28cb9b351476dc0ad4bc6e9f93b19cec130cdf03
+FROM nginxinc/nginx-unprivileged:mainline-alpine-slim@sha256:a8cb0f33d51fa107c96fd2bd3a71aaf564ec131e9d2bdf8700944f0ed8b170d7
+USER root
+RUN apk upgrade --no-cache
+USER 101
 COPY deploy/edge/nginx.conf.template /etc/nginx/templates/default.conf.template
 COPY deploy/public/ /usr/share/nginx/html/

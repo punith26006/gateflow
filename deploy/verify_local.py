@@ -13,7 +13,7 @@ from smoke import expect, request, smoke
 
 
 ROOT = Path(__file__).resolve().parents[1]
-COMPONENTS = ("gateway", "edge", "status", "admin")
+COMPONENTS = ("gateway", "edge", "python", "admin")
 
 
 def verify(state, project, openssl, existing):
@@ -80,7 +80,10 @@ def verify(state, project, openssl, existing):
                 raise
         else:
             raise AssertionError("The deployment should have failed trust verification")
-        for name, component in (("edge", "edge"), ("gateway-a", "gateway"), ("gateway-b", "gateway")):
+        for name, component in (
+            ("edge", "edge"), ("admin", "admin"), ("gateway-a", "gateway"), ("gateway-b", "gateway"),
+            ("public-status", "python"), ("upstream-a", "python"), ("upstream-b", "python"),
+        ):
             container = compose(first, "ps", "-q", name, capture=True).strip()
             image = subprocess.check_output(["docker", "inspect", "--format", "{{.Config.Image}}", container], text=True).strip()
             assert image == f"gateflow-production-{component}:{first}"

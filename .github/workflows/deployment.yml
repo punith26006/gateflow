@@ -2,10 +2,10 @@ name: GateFlow deployment preflight
 
 on:
   pull_request:
-    paths: [deploy/**, Dockerfile, dashboard/**, src/**, pom.xml, .github/workflows/deployment.yml]
+    paths: [deploy/**, Dockerfile, dashboard/**, demo/upstreams/**, src/**, pom.xml, .github/workflows/deployment.yml]
   push:
     branches: [main]
-    paths: [deploy/**, Dockerfile, dashboard/**, src/**, pom.xml, .github/workflows/deployment.yml]
+    paths: [deploy/**, Dockerfile, dashboard/**, demo/upstreams/**, src/**, pom.xml, .github/workflows/deployment.yml]
   workflow_dispatch:
     inputs:
       deploy_vm:
