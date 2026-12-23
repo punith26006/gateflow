@@ -4,7 +4,7 @@ This inventory follows the requested 41-feature numbering. The [December 22 Day 
 
 ## Original GateFlow deliverables
 
-**41/41 verified.** The [public repository](https://github.com/punith26006/gateflow) and [hosted CI](https://github.com/punith26006/gateflow/actions/runs/51037971450) are recorded in the original handoff.
+**41/41 verified.** The [public repository](https://github.com/punith26006/gateflow) passed a fresh [full hosted CI run](https://github.com/punith26006/gateflow/actions/runs/51229885544) on `11559e7`. See the [Day 2 handoff](docs/handoff/DAY_2.md) for local verification of the audit changes.
 
 | # | Feature | Status | Source | Acceptance and evidence | Defects and remaining limits |
 | --- | --- | --- | --- | --- | --- |
@@ -33,22 +33,22 @@ This inventory follows the requested 41-feature numbering. The [December 22 Day 
 | 23 | Grafana dashboard | VERIFIED | `infra/grafana/`, `demo/manage.py` | Queried provisioned dashboard and working Prometheus datasource. | Local monitoring footprint. |
 | 24 | Docker Compose infrastructure | VERIFIED | `compose.yaml`, `Dockerfile`, `demo/audit.ps1` | Clean build, explicit isolated startup, healthy services and teardown. | A4 addressed. One host/VM. |
 | 25 | k6 load testing | VERIFIED | `benchmarks/run.js`, `benchmarks/run.py` | Raw repeat runs for direct/single/dual and policy scenarios. | Synthetic buffered GET fixture. |
-| 26 | Latency and throughput benchmarking | VERIFIED | `benchmarks/raw/`, `docs/benchmark-results.md` | Historical VU matrix plus repeated policy comparisons with average, p50/p95/p99, errors, 429s and comparable fixture. | A5 addressed. Earlier 50/100 VU trials saw overload; fresh policy tests use 10. |
+| 26 | Latency and throughput benchmarking | VERIFIED | `benchmarks/raw/`, `docs/benchmark-results.md` | Historical repeated matrices and 12 fresh diagnosis trials at 10, 50 and 100 VUs, including admission, circuit, HTTP and transport outcomes. | The cap comparison is a single trial per topology and setting. The older aggregate summaries cannot reconstruct exact error causes. |
 | 27 | Live route activation | VERIFIED | `RouteControl.java`, `RouteTable.java`, `demo/audit_test.py` | Valid configuration changes take effect on both active listeners amid traffic. | Eventual poll convergence. |
 | 28 | PostgreSQL control plane | VERIFIED | `RouteStore.java`, `001-control.sql`, `demo/control_test.py` | Conditional writes, data persistence on recreation and cold/warm outage handling. | Single local primary with a dedicated stable address. |
-| 29 | Route management dashboard | VERIFIED | `dashboard/src/`, `dashboard/tests/routes.spec.ts` | Real browser CRUD/toggles, authentication failure, loading state, validation rejection, mobile view and live metrics. | Local administrator role; no production role model. |
+| 29 | Route management dashboard | VERIFIED | `dashboard/src/`, `dashboard/tests/routes.spec.ts` | Three browser tests passed. They cover route lifecycle, validation, responsive layout, live metrics and delayed writes across sign-out. | One local administrator role. |
 | 30 | JUnit unit tests | VERIFIED | `src/test/`, `pom.xml` | Clean Surefire suite and Java 21 Docker build. | See actual counts in final evidence. |
 | 31 | Testcontainers integrations | VERIFIED | `src/redis-it/`, `pom.xml` | Real Redis integration profile passes independently from Compose. | PostgreSQL verified using isolated Compose scenarios. |
 | 32 | Concurrency testing | VERIFIED | `RoundRobinTest.java`, `RedisTokenBucketIT.java`, `demo/control_test.py`, `demo/audit_test.py` | Atomic cursor, simultaneous quota, conditional-write race and requests during live change. | Local concurrency fixtures, no distributed consensus test. |
 | 33 | Security testing | VERIFIED | `demo/manage.py`, `demo/control_test.py`, `docs/security.md`, auth and cache tests | Functional security checks passed, including both replicas' management endpoint restrictions, rejected cross-role credential use, invalid origins, body bounds, header filtering, and cache isolation. Credential review and dependency advisory checks ran. | Covers the local functional contract. Broader parser and runtime image coverage remain separately scoped in the audit. |
 | 34 | Failure injection testing | VERIFIED | `docs/failure-scenarios.md`, `demo/`, proxy/admission JVM tests | All 15 requested process and cancellation scenarios mapped to evidence. | One host and separate process failures. |
-| 35 | GitHub Actions CI | VERIFIED | `.github/workflows/ci.yml`, `docs/handoff/DAY_1.md` | The [hosted push run](https://github.com/punith26006/gateflow/actions/runs/51037966919) passed. The [manual hosted run](https://github.com/punith26006/gateflow/actions/runs/51037971450) passed both [`verify`](https://github.com/punith26006/gateflow/actions/runs/51037971450/job/157578564428) and [`compose`](https://github.com/punith26006/gateflow/actions/runs/51037971450/job/157578564077) on `90352e7`. | Compose integration runs on manual dispatch. |
+| 35 | GitHub Actions CI | VERIFIED | `.github/workflows/ci.yml`, `docs/evidence/FINAL.md` | The [Day 2 manual hosted run](https://github.com/punith26006/gateflow/actions/runs/51229885544) passed both `verify` and `compose` on public `11559e7`. | Compose integration runs on manual dispatch. The local audit changes await publication approval. |
 | 36 | Architecture diagrams | VERIFIED | `docs/architecture.md`, `docs/database-design.md` | Source-reviewed Mermaid diagrams cover the ten requested flows. | Diagrams describe the local implementation. |
 | 37 | README and API documentation | VERIFIED | `README.md`, `docs/api-reference.md`, `docs/deployment.md` | Verified local startup, working ports, current auth and control contract. | Documentation targets local HTTP. |
 | 38 | Thirty interview questions and answers | VERIFIED | `docs/interview.md`, `docs/learning/` | 30 core plus 20 advanced answers, source links and follow-ups. | Outcomes tied to local evidence. |
 | 39 | Resume project bullets | VERIFIED | `docs/resume.md` | ATS bullets, timed explanations and defensible evidence. | Public URL awaits approval. |
-| 40 | Demo recording | VERIFIED | `docs/demo.md`, `docs/evidence/media/` | Actual local route walkthrough recording, screenshots and a five-minute runbook. | Local demo is silent. |
-| 41 | GitHub repository publication | VERIFIED | `LICENSE`, `docs/handoff/DAY_1.md` | [Public repository](https://github.com/punith26006/gateflow) and MIT license verified anonymously. The published `main` was cloned and all 13 commits passed the privacy and credential scan. | The original local Git history is retained separately. |
+| 40 | Demo recording | VERIFIED | `docs/demo.md`, `docs/evidence/media/` | Actual local route walkthrough recording, screenshots and a five-minute runbook. Day 2 `ffprobe` confirmed 66.2 s of video in the audit recording. | Local demo is silent. |
+| 41 | GitHub repository publication | VERIFIED | `LICENSE`, `docs/evidence/FINAL.md` | [Public repository](https://github.com/punith26006/gateflow) and MIT license. The Day 2 public clone at `11559e7` had 19 reachable commits and 405 unique blobs. The configured privacy and credential checks found no matches. | The original local Git history is retained separately. |
 
 Learning starts with the [chapter index](docs/learning/README.md), [source walkthrough](docs/learning/SOURCE_CODE_WALKTHROUGH.md) and [study plan](docs/learning/STUDY_PLAN.md).
 
@@ -58,20 +58,20 @@ Learning starts with the [chapter index](docs/learning/README.md), [source walkt
 
 | # | Deliverable | Status | Source and verification boundary |
 | --- | --- | --- | --- |
-| 42 | Optimized production images | VERIFIED | `Dockerfile`, `deploy/edge.Dockerfile`, `deploy/status.Dockerfile`. The Java 21 layered image and non-root runtime images built and started locally. App changes can reuse dependency layers. |
+| 42 | Optimized production images | VERIFIED | `Dockerfile`, `deploy/edge.Dockerfile`, `dashboard/Dockerfile`, `deploy/python.Dockerfile`. The layered Java 21 image, slim Nginx runtimes and shared standard-library Python image built and passed a local release rehearsal. |
 | 43 | Linux VM production Compose | VERIFIED | `deploy/compose.yaml`, `docs/cloud-deployment.md`. The separate ten-container profile validated and ran on a local Docker Linux engine. The cloud VM is pending. |
 | 44 | Nginx reverse proxy | VERIFIED | `deploy/edge/nginx.conf.template`. Syntax, HTTP redirect, exact catalog forwarding, and denied private routes verified locally. |
 | 45 | HTTPS and SSL configuration | VERIFIED | `deploy/install_certificate.py`, `deploy/edge/nginx.conf.template`. Local certificate installation, key permission checks and a trusted HTTPS smoke run passed. Public CA issuance and live renewal require DNS and a VM. |
 | 46 | Secrets and environment | VERIFIED | `deploy/bootstrap.py`, `deploy/compose.yaml`. Disposable Linux test checked secret ownership. Health checks and authorized configuration initialization used mounted secret files. No real cloud secret was generated. |
 | 47 | Firewall configuration and private networking | VERIFIED | `deploy/ufw.sh`, `deploy/compose.yaml`. Local Compose checks verify private service networks and port mappings. Provider and VM firewall enforcement requires the actual VM. |
 | 48 | Read-only public dashboard | VERIFIED | `deploy/public/`, `deploy/status_snapshot.py`. Local HTTPS serves only the dashboard, aggregate JSON, approved static files, and the catalog. Management remains authenticated and loopback-only. |
-| 49 | GitHub Actions CI/CD deployment | PARTIAL | `.github/workflows/deployment.yml`, `deploy/release.py`, `deploy/ssh-entry.sh`. Workflow syntax and the same preflight command were tested locally. Production job requires the approved GitHub environment, deployment key, private SSH connectivity and Linux VM. |
+| 49 | GitHub Actions CI/CD deployment | PARTIAL | `.github/workflows/deployment.yml`, `deploy/release.py`, `deploy/ssh-entry.sh`. The [Day 2 hosted Compose preflight](https://github.com/punith26006/gateflow/actions/runs/51230983675) passed on `11559e7`. GitHub skipped the production job. It requires the approved GitHub environment, deployment key, private SSH connectivity and Linux VM. |
 | 50 | Deployment smoke tests and rollback | VERIFIED | `deploy/smoke.py`, `deploy/verify_local.py`, `deploy/release.py`. The live rehearsal forced a TLS trust failure, restored prior image tags, and passed HTTPS checks. |
 | 51 | Public live demo URL configuration | PARTIAL | `deploy/edge/nginx.conf.template`, `docs/cloud-deployment.md`. Hostname, redirect and ACME flow are configured. The public hostname and live smoke result require an approved VM, DNS record and CA certificate. |
 
 ## Kubernetes, Helm and infrastructure deliverables
 
-**13/15 verified locally, 1 partial, 1 deferred.** Docker and Compose production images, HTTPS configuration, VM environment and VM deployment remain in items 42–51. See [the Kubernetes runbook](docs/kubernetes.md) and [local evidence](docs/evidence/KUBERNETES.md).
+**14/15 verified, 1 deferred.** Runtime and fault tests ran on local kind. Kubernetes preflight and image scanning also passed on GitHub Actions. Docker and Compose production images, HTTPS configuration, VM environment and VM deployment remain in items 42–51. See [the Kubernetes runbook](docs/kubernetes.md) and [verification evidence](docs/evidence/KUBERNETES.md).
 
 | Item | Deliverable | Status | Evidence or remaining check |
 | --- | --- | --- | --- |
@@ -87,6 +87,6 @@ Learning starts with the [chapter index](docs/learning/README.md), [source walkt
 | K10 | Kubernetes application and pod monitoring | VERIFIED | Prometheus scraped four gateway pods, the five-panel Grafana dashboard loaded and its datasource reported `OK`. Metrics Server returned pod resource measurements. |
 | K11 | k6, continuous rolling traffic and genuine measurements | VERIFIED | Real local overload, controlled rollout, and HPA samples with throughput, latency, 429, errors and pod observations. No general zero-downtime claim. |
 | K12 | Kubernetes fault tests | VERIFIED | Dedicated kind fault run verified failover, client service during pod deletion, invalid credentials, Redis fail-closed readiness, and recovery. |
-| K13 | Kubernetes validation CI and vulnerability scanning | PARTIAL | Trivy scanned the locally built image. New GitHub workflow results are pending publication and execution. |
+| K13 | Kubernetes validation CI and vulnerability scanning | VERIFIED | The [hosted push run](https://github.com/punith26006/gateflow/actions/runs/51092411105) on `be7b31a` passed Helm and Terraform validation, runtime image build and the Trivy high/critical scan. Its manual-only kind step was skipped. Kind runtime results are recorded separately in K1–K12. |
 | K14 | DigitalOcean Terraform | VERIFIED | Formatting, backend-disabled initialization and validation passed without account access. |
 | K15 | Managed cluster and cloud ingress | DEFERRED | Requires explicit deployment approval after the student-benefit and billing gates. |

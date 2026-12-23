@@ -12,7 +12,7 @@ December 22, 2026 IST. All cloud preparation used Docker Desktop's Linux engine 
 | Linux certificate and secrets | An isolated Linux container ran the bootstrap and installed a fixture certificate. The gateway database secret mode and ownership were `0440`, root and group 10001. The edge key was `0640`, root and group 101. Bootstrap also refused a destination in a trackable checkout directory. |
 | Firewall and SSH controls | Shell syntax passed. The UFW script generated restricted TCP 22 plus public 80 and 443 rules in a stubbed test and rejected an unrestricted SSH CIDR. The forced command rejected an unrelated request. This exercise did not apply actual firewall rules. |
 | Smoke and rollback | The live stack switched to separate candidate image tags. A deliberately untrusted certificate caused the candidate smoke check to fail. Rollback restored the previous tags on both gateways and the edge and passed the same HTTPS checks. The test used identical app binaries under distinct release tags. |
-| Workflow | Actionlint passed both GitHub Actions files. The production preflight uses the locally exercised rehearsal script. The live deployment job has not run. |
+| Workflow | Actionlint passed both GitHub Actions files. The [hosted Compose preflight](https://github.com/punith26006/gateflow/actions/runs/51092411163) on `be7b31a` passed the production rehearsal script. GitHub recorded the live deployment job as skipped. |
 
 The disposable production test uses these commands. On Windows, specify the existing OpenSSL executable with `--openssl` when it is absent from `PATH`.
 
@@ -24,3 +24,9 @@ python deploy/verify_local.py .local/production-rehearsal --project gateflow-pro
 The final `gateflow-prod-test-v4` rehearsal exited 0. After forcing a trust failure, it verified the restored previous image tags against fresh Prometheus samples and removed its own containers and networks.
 
 The live VM, provider network enforcement, trusted public certificate renewal and external URL require student account verification and a later deployment. No cloud infrastructure was created and additional spending was ₹0.
+
+## December 23 hardened image rehearsal
+
+The local `gateflow-prod-test-day2patched` project started all ten services with the updated Nginx and Python images. Nginx configuration validation, loopback-only admin authentication, the ACME webroot, trusted HTTPS, the read-only catalog, aggregate status and private route restrictions passed. The candidate failed its intentional certificate trust check. Rollback restored the previous image tags for the edge, administrator console, both gateways, status writer and both upstreams and passed the HTTPS smoke again. Only the disposable project's containers and networks were removed. [Selected audit output](raw/day2-independent.txt)
+
+The [hosted preflight](https://github.com/punith26006/gateflow/actions/runs/51230983675) covers public `11559e7`. The hardened images were built and verified locally after that run.

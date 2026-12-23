@@ -21,9 +21,9 @@ Read [`demo/audit.ps1`](../../demo/audit.ps1), [`demo/manage.py`](../../demo/man
 ### Read the code line by line
 
 1. [audit.ps1:13](../../demo/audit.ps1#L13) — ``GATEFLOW_DEMO_PROJECT = $project``. Select a separate Compose namespace.
-2. [manage.py:206](../../demo/manage.py#L206) — ``def check_shared_quota(settings, first, second):``. Run a real quota invariant against both replicas.
+2. [manage.py:212](../../demo/manage.py#L212) — ``def check_shared_quota(settings, first, second):``. Run a real quota invariant against both replicas.
 3. [audit_test.py:61](../../demo/audit_test.py#L61) — ``def update_under_traffic(checks):``. Observe a live route transition amid ordinary requests.
-4. [control_test.py:179](../../demo/control_test.py#L179) — ``def clean(self):``. Clean only the temporary synthetic route IDs.
+4. [control_test.py:201](../../demo/control_test.py#L201) — ``def clean(self):``. Clean only the temporary synthetic route IDs.
 
 ## Engineering implications
 

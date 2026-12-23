@@ -36,6 +36,8 @@ Example control document for a public route. Use a version read from the current
 
 For `SLIDING_WINDOW`, set a positive `windowSeconds` and use zero `refillPerSecond`. Set `LEAST_CONNECTIONS` for local in-flight selection. A positive `cacheSeconds` requires public GET and still depends on eligible origin cache headers. A management route references upstream names from startup configuration.
 
+Changing quota settings selects a different Redis key. During route propagation, replicas handling different quota settings can temporarily charge separate keys. Edits that preserve the quota settings and route ID continue using the same key.
+
 ```powershell
 $demo = Get-Content -Raw .local/demo-credentials.json | ConvertFrom-Json
 $headers = @{ Authorization = "Bearer $($demo.admin_token)" }

@@ -2,6 +2,8 @@
 
 The production profile is a separate Compose project. The existing `compose.yaml`, localhost demo credentials, source tree, and ports remain the development path. Use the cloud steps only after **December 24, 2026, 10:30 PM IST**, when the owner has verified student eligibility, available credit, and billing terms.
 
+The production edge and administrator console use a pinned slim Nginx base with signed Alpine package updates applied at build time. The status writer and both demo upstreams share a non-root Python image with the standard library and no runtime package installer. The rehearsal checks image selection for these services across rollback. [Deployment evidence](evidence/DEPLOYMENT_PREP.md)
+
 ## VM and network
 
 Start with an Ubuntu 24.04 LTS amd64 VM, **2 vCPUs, 4 GiB RAM, and 30 GiB SSD**. Allow **4 vCPUs, 8 GiB RAM, and 40 GiB SSD** when building on the VM frequently or adding sustained traffic. These are planning estimates. The Compose memory ceilings total about 2.3 GiB. They leave operating system headroom on a 4 GiB VM, while simultaneous Java and Node builds can require more. Reserve roughly 10 GiB for image layers and build cache, 5 GiB for PostgreSQL and its encrypted backups, and the remaining space for the OS, updates, and logs. Monitor disk use after each release. Redis is intentionally ephemeral and Prometheus retains a short, bounded in-memory history.
@@ -29,6 +31,13 @@ Use DigitalOcean or Azure according to the verified account terms. With DigitalO
 | HTTP and HTTPS | TCP 80/443 on the public IPv4 address for the redirect, ACME challenge and public demo |
 | SSH | TCP 22 only from a trusted management CIDR or private tunnel |
 | Everything else | Default deny at the provider, with management services unpublished in Compose |
+
+### Provider-specific setup
+
+- **DigitalOcean.** Use an Ubuntu amd64 Droplet with an SSH key and attach the Cloud Firewall directly or by a dedicated tag. Check that the suggested SSH rule is narrowed to the operator CIDR before continuing. The repository's DigitalOcean Terraform is a separately validated infrastructure option. [DigitalOcean firewall setup](https://docs.digitalocean.com/products/networking/firewalls/getting-started/quickstart/)
+- **Azure.** Use an Ubuntu amd64 VM in its own resource group with a VNet, subnet, and NIC NSG. Configure an approved public IPv4 address, add the same three inbound allow rules, and confirm the effective NSG rules on the NIC. Use the Ubuntu Compose steps below. The repository has no Azure Terraform configuration. [Azure Ubuntu VM setup](https://learn.microsoft.com/en-us/azure/virtual-machines/linux/quick-create-portal?tabs=ubuntu) · [Azure virtual networks and NSGs](https://learn.microsoft.com/en-us/azure/virtual-machines/linux/tutorial-virtual-network)
+
+Both paths use the same images, loopback tunnel, Nginx configuration and public certificate verification. Confirm that the VNet or VPC CIDR does not overlap the Compose database subnet. Provider account terms, firewall enforcement, DNS and public certificate issuance remain launch-time checks.
 
 Publish only the IPv4 `A` record initially. Add `AAAA` only after deliberately configuring and externally verifying IPv6. Keep Docker packet filtering enabled. Docker port publishing has its own forwarding rules, so use the provider firewall in addition to UFW. Only the edge binds a public address. The administrative console binds VM loopback, and Redis, PostgreSQL, both direct gateway listeners and Prometheus have no host mappings. Grafana is omitted from the public VM profile. [Docker firewall behavior](https://docs.docker.com/engine/network/packet-filtering-firewalls/)
 

@@ -1,0 +1,72 @@
+GateFlow independent audit, December 23, 2026
+Selected stdout lines. Private workspace paths and local container setup lines omitted.
+
+Clean JVM and Testcontainers
+[INFO] Tests run: 2, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.314 s -- in com.gateflow.balance.RoundRobinTest
+[INFO] Tests run: 44, Failures: 0, Errors: 0, Skipped: 0
+[INFO] Tests run: 2, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 17.14 s -- in com.gateflow.ratelimit.RedisTokenBucketIT
+[INFO] Tests run: 2, Failures: 0, Errors: 0, Skipped: 0
+[INFO] BUILD SUCCESS
+
+Isolated smoke
+Verified both auth modes, strict routes, POST/query/status, header filtering, body limits, and round robin.
+Lua fixtures passed (debit, boundary, TTL, rollback, and refill cap).
+Shared Redis quota across 18080/18081: 12 admitted, 22 denied in 0.393s.
+Verified Retry-After, isolated identity, and Redis-time refill.
+Both slow upstreams returned gateway HTTP 504 in 2.022s.
+Stopped both upstreams: [504, 504, 503, 503], including open-circuit fast rejection.
+Verified upstream recovery, Redis outage on both replicas, readiness, and recovery.
+Verified Prometheus-format request and upstream metrics on both management listeners.
+Prometheus scraped both gateways and returned request counts. Grafana reached Prometheus and loaded four panels.
+GateFlow smoke passed.
+
+PostgreSQL and cache
+Sliding-window fixtures passed (same timestamp, boundary, cap, TTL, and clock rollback).
+Sliding window admitted exactly 3 of 10 across both gateways. Cache hit, query/Vary isolation, credential exclusions, and origin TTL verified.
+Verified authenticated CRUD, validation before activation, PostgreSQL failure and persistence, concurrent revisions, and replica convergence.
+
+Distributed scenarios
+upstream-a: traffic continued through upstream-b on both replicas, probes showed down then up.
+upstream-b: traffic continued through upstream-a on both replicas, probes showed down then up.
+Gateway A stopped and restarted. Gateway B served traffic, and A reloaded the persisted revision.
+A committed route edit activated on both replicas during live traffic. Observed statuses were 200 and 404.
+Closing a live client socket released the upstream attempt, recorded cancellation, and left the gateway usable.
+A valid POST received 504 from the deliberately slow fixture and added exactly one upstream timeout.
+
+Session regression on original dashboard
+Expected: visible
+Error: element(s) not found
+1 failed
+
+Final browser suite
+ok 1 tests\routes.spec.ts:11:1 › administrator edits live routes and sees operational data (6.3s)
+ok 2 tests\routes.spec.ts:97:1 › mobile console shows sign-in errors and keeps the viewport usable (1.2s)
+ok 3 tests\routes.spec.ts:129:1 › a delayed route update from before sign-out cannot change the new session (1.2s)
+3 passed (24.6s)
+
+Patched production Compose rehearsal
+Compose isolates private services and mounts operator secrets as files.
+TLS, HTTP redirect, read-only catalog, private routes and aggregate metrics passed.
+nginx: configuration file /etc/nginx/nginx.conf test is successful
+The HTTP ACME challenge is served from the dedicated webroot.
+Release failed verification; restoring the previous release.
+TLS, HTTP redirect, read-only catalog, private routes and aggregate metrics passed.
+Rollback restored the previous image tags and passed live HTTPS checks.
+
+Vulnerability audit with Trivy 0.77.0, HIGH/CRITICAL package-advisory rows
+gateway: 0 before, 0 after (sha256:d8426f33a29bc4597d83d2f76bb280850b29eb69e1e2fa700fc618b8ad609743 user=10001:10001)
+edge: 39 before, 0 after (sha256:56dbd46f50d6b4fb892bd5300ff8a991401ae667b41c5c9f3ca19b9e3eacef11 user=101)
+admin: 39 before, 0 after (sha256:2303ade2ce8e067834c13eccafbfbc4db13a1f312a1327d8dc6decf541c0e428 user=101)
+python: 9 before, 0 after (sha256:e12af94c5d90bba160a75358509b3b9585eaa7923335baea4b7ed2f99c12efb7 user=10001:10001)
+
+Final isolated Compose rerun with hardened Nginx
+Shared Redis quota across 18080/18081: 12 admitted, 22 denied in 0.253s.
+GateFlow smoke passed.
+Gateway A stopped and restarted. Gateway B served traffic, and A reloaded the persisted revision.
+A committed route edit activated on both replicas during live traffic. Observed statuses were 200 and 404.
+Closing a live client socket released the upstream attempt, recorded cancellation, and left the gateway usable.
+A valid POST received 504 from the deliberately slow fixture and added exactly one upstream timeout.
+ok 1 tests\routes.spec.ts:11:1 › administrator edits live routes and sees operational data (4.9s)
+ok 2 tests\routes.spec.ts:97:1 › mobile console shows sign-in errors and keeps the viewport usable (747ms)
+ok 3 tests\routes.spec.ts:129:1 › a delayed route update from before sign-out cannot change the new session (824ms)
+3 passed (16.6s)

@@ -2,6 +2,8 @@
 
 Start with the [two-hour walkthrough and seven-day plan](STUDY_PLAN.md). The [source walkthrough](SOURCE_CODE_WALKTHROUGH.md) explains each important Java class and traces the live paths. Use the local audit project for exercises that stop services or alter routes.
 
+For each chapter, first predict the response to its example. Follow the linked method and track what state it reads or changes. Then explain the failure case aloud and answer the interview question without reading the answer. Start with an [HTTP request through the gateway](02-networking-and-http.md) and use the [request trace](26-complete-request-walkthrough.md) to connect it to the later chapters.
+
 ## Chapters
 
 1. [Project overview](01-project-overview.md)

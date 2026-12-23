@@ -21,3 +21,5 @@ Pop-Location
 ```
 
 The audit helper uses a dedicated Compose name, port set, network and volume. It stops only its own containers and leaves its volume. Use a fresh run ID each time. Install a project-local Chromium first via [deployment](deployment.md). Actual counts and output excerpts are in the [final evidence](evidence/FINAL.md).
+
+If Docker reports `invalid file request Dockerfile` from a OneDrive checkout, export the reviewed source to a new temporary directory outside the synced tree. Run the audit from that directory with its own generated fixtures and an installed Playwright Chromium. The December 23 audit used this path successfully.

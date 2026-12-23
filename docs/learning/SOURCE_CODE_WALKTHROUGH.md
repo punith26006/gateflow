@@ -13,6 +13,9 @@ Read the data-plane route first. Then follow the management write path. They sha
 | [Infra](../../infra/) | PostgreSQL schema, Prometheus/Grafana provisioning and separate benchmark stack |
 | [Demo](../../demo/) | Python upstream fixtures, Compose lifecycle and assertion-driven fault scripts |
 | [Benchmarks](../../benchmarks/) | k6 workload, orchestrator and raw run summaries |
+| [VM release](../../deploy/) | `bootstrap.py` prepares private state. `release.py` switches images and uses `smoke.py` to decide whether to restore the previous tags. Nginx exposes the public catalog and status snapshots. |
+| [Kubernetes lab](../../k8s/) and [Helm chart](../../charts/gateflow/) | `lab.py` creates the disposable configuration and checks runtime state. The chart renders the gateway workloads, Services, policies, HPA and disruption budget. |
+| [Terraform](../../infra/terraform/digitalocean/) | Provider resources for the DigitalOcean option. Local validation uses a disabled backend. |
 | [CI](../../.github/workflows/ci.yml) | Hosted workflow declaration for the Maven, dashboard and optional Compose checks |
 
 ## Java classes and their callers
@@ -49,10 +52,10 @@ Paths below are relative to `src/main/java/com/gateflow/`. The method descriptio
 2. `GatewayHandler.handle` builds `RequestTarget`, captures a `RouteTable.Snapshot`, matches the route, and checks method and declared length. Route matching comes before auth because it determines the credential mode.
 3. `RequestAuthentication.authenticate` accepts one API key or JWT according to that route. It creates an Identity without passing a credential upstream.
 4. `RedisTokenBucket.acquire` sends the namespaced key and policy parameters to the selected script. An allow resumes the handler.
-5. The handler joins the incoming body under the configured limit, runs `ProxyHeaders.request`, then calls `ResponseCache.forward`.
+5. The handler rebuilds outbound headers with `ProxyHeaders.request`, joins the incoming body under the configured limit, then calls `ResponseCache.forward` with the captured route revision.
 6. On a miss or bypass `ProxyClient.forward` rotates or ranks peers. `next` checks a circuit, subscribes to the connection attempt, and tracks leased capacity.
 7. `ProxyClient.exchange` sends the method, effective headers and body to the configured origin plus path/query. It receives a bounded response and strips hop metadata.
-8. `GatewayHandler.toResponse` writes status, permitted headers and body. The reactive termination paths update metrics and release admission and upstream counters.
+8. `GatewayHandler.toResponse` builds the status, permitted headers and body. The handler timer measures response construction. WebFlux writes the result, and the admission permit covers the exchange until termination. Each upstream counter covers its own attempt.
 
 | Alternative | Actual path |
 | --- | --- |
@@ -60,4 +63,12 @@ Paths below are relative to `src/main/java/com/gateflow/`. The method descriptio
 | Rate limited | Redis returns a positive delay. GatewayHandler produces 429 with rounded Retry-After before reading an outbound body or acquiring upstream transport. |
 | Upstream failure | ProxyClient classifies deadline, transport or response status. A failed or denied candidate can move an eligible read to one alternate. Non-retryable responses or exhausted budgets complete the request. |
 | Cache hit | Authentication and quota still run. A matching public key with freshness left returns stored reply and Age without a new upstream attempt. |
-| Live update | ControlApi checks the admin header and If-Match. RouteControl rereads the document, validates the proposal and executes RouteStore.replace. Both replicas publish the committed document after observing it. |
+| Live update | ControlApi checks the admin header and If-Match. RouteControl rereads the document, validates the proposal and executes RouteStore.replace. The replica handling the write can publish immediately. Its peer installs the committed document on a later poll. An older poll result cannot replace a newer revision. |
+
+### Read the dashboard and deployment entry points
+
+1. [`dashboard/src/api.ts`](../../dashboard/src/api.ts) builds a same-origin request with the administrator header and the current revision for writes. It maps non-2xx responses to `ApiError`. [`dashboard/src/main.tsx`](../../dashboard/src/main.tsx) owns login, monitoring refresh and route editing.
+2. [`demo/manage.py`](../../demo/manage.py) creates local credentials, starts or stops the named project and runs end-to-end smoke assertions. [`demo/control_test.py`](../../demo/control_test.py) exercises revision, route persistence and policy behavior. [`demo/audit_test.py`](../../demo/audit_test.py) checks process failures, cancellation and the mutation budget.
+3. [`deploy/status_snapshot.py`](../../deploy/status_snapshot.py) reads fixed Prometheus queries and writes the aggregate status file consumed by the edge. [`deploy/edge/nginx.conf.template`](../../deploy/edge/nginx.conf.template) defines the public URL allowlist and HTTPS listener.
+
+For a first source exercise, trace an authorized GET and a quota denial side by side. Locate the last line both execute inside `GatewayHandler.handle`, then explain why the denied request consumes neither an upstream permit nor a cache lookup.

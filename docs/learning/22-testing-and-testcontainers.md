@@ -22,7 +22,7 @@ Read [`pom.xml`](../../pom.xml), [`src/redis-it/java/com/gateflow/ratelimit/Redi
 
 1. [pom.xml:100](../../pom.xml#L100) — ``<id>redis-it</id>``. Select the optional real Redis integration profile.
 2. [RedisTokenBucketIT.java:39](../../src/redis-it/java/com/gateflow/ratelimit/RedisTokenBucketIT.java#L39) — ``static final GenericContainer<?> REDIS = new GenericContainer<>(DockerImageName.parse(``. Start the pinned Redis image for an adapter test.
-3. [control_test.py:108](../../demo/control_test.py#L108) — ``with ThreadPoolExecutor(max_workers=2) as workers:``. Issue conditional writes concurrently.
+3. [control_test.py:128](../../demo/control_test.py#L128) — ``with ThreadPoolExecutor(max_workers=2) as workers:``. Issue conditional writes concurrently.
 4. [routes.spec.ts:20](../../dashboard/tests/routes.spec.ts#L20) — ``async function replicaStatuses(path: string, status: number) {``. Assert browser changes through two independent listeners.
 
 ## Engineering implications

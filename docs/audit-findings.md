@@ -21,3 +21,13 @@ Baseline locations at commit `0e400f6` are `ResponseCache.java:42`, `AdmissionFi
 - Data-plane buffering is byte bounded, and Reactor event loops are kept on reactive I/O. JVM and Docker observations are not a formal leak proof. The runtime has no public edge-grade header slow-client budget.
 - Request latency histograms and upstream state are local samples. There is no distributed transaction tying a request metric to a cache hit or database commit.
 - Hosted CI execution, public release, generalized protocol attack testing and full container advisory certification are outside this local evidence.
+
+## December 23 follow-up
+
+| Finding | Change and verification |
+| --- | --- |
+| Nested `.env` files were eligible for Git tracking, and private-key files were eligible for the Docker build context. | Exclude nested local environments and common key formats. Keep `.env.example` available in Git. Confirm exclusions with `git check-ignore` and review the existing public history independently. |
+| The public cacheable mock response reflected a request-specific demo header. | Make the cacheable fixture representation independent of that header. The live control audit sends two header values for one key and checks the response body is identical. |
+| Pending dashboard polling or writes could still update React state after sign-out. | Associate async results with the active sign-in. The regression delays an authorized response across sign-out and a new sign-in, with the committed route still visible in the new session. |
+| Historical overload summaries did not distinguish admission shedding from unavailable upstreams or client transport failures. | Record steady HTTP outcome counts, per-replica counter deltas and Redis script execution samples. The [diagnostics report](benchmark-results.md) ties observations to the workload and separates client and gateway measurement windows. |
+| The earlier pinned edge and admin images each had 39 high or critical package-advisory rows. The status image had nine high rows. | Use a fixed slim Nginx base and upgrade signed Alpine packages. Use a patched, standard-library Python image for the status worker and both production mock upstreams. All four rebuilt application images had zero high or critical rows in the repeat Trivy scan. The full local HTTPS and rollback rehearsal passed. [Evidence](evidence/raw/day2-independent.txt) |

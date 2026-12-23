@@ -1,8 +1,8 @@
 # GateFlow interview preparation
 
-Start with the core questions, then answer the advanced questions as tradeoffs. Source links point to the actual local implementation. Use the [final evidence](evidence/FINAL.md) for measured results.
+Work through 15 fundamental, 20 intermediate and 15 advanced questions, then use the Kubernetes and cloud follow-ups. Rehearse the [30-second, two-minute and five-minute explanations](resume.md#30-second-introduction) with the [source walkthrough](learning/SOURCE_CODE_WALKTHROUGH.md) and [final evidence](evidence/FINAL.md).
 
-## Core questions
+## Fundamental questions
 
 ### 1. Why build your own gateway?
 
@@ -124,6 +124,8 @@ Start with the core questions, then answer the advanced questions as tradeoffs. 
 - **Source.** [token-bucket.lua](../src/main/resources/lua/token-bucket.lua)
 - **Follow-up.** How do you get Retry-After out of a fractional deficit?
 
+## Intermediate questions
+
 ### 16. What makes the sliding window exact?
 
 - **Simple.** It counts admitted events inside a trailing interval.
@@ -244,8 +246,6 @@ Start with the core questions, then answer the advanced questions as tradeoffs. 
 - **Source.** [manage.py](../demo/manage.py)
 - **Follow-up.** What exactly did the burst prove?
 
-## Advanced questions
-
 ### 31. How would HTTP/2 change the design?
 
 - **Simple.** Streams can multiplex on one TCP connection.
@@ -285,6 +285,8 @@ Start with the core questions, then answer the advanced questions as tradeoffs. 
 - **Technical depth.** A single authority across regions adds latency and a failure domain. Separate end-user workload from the management update path.
 - **Source.** [RedisTokenBucket.java](../src/main/java/com/gateflow/ratelimit/RedisTokenBucket.java)
 - **Follow-up.** What happens during a network partition?
+
+## Advanced questions
 
 ### 36. What would you do before production deployment?
 

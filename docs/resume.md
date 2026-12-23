@@ -4,7 +4,7 @@
 
 Java 21, Spring Boot WebFlux, Reactor Netty, Redis/Lua, PostgreSQL/R2DBC, Resilience4j, React, TypeScript, Tailwind CSS, Prometheus, Grafana, Docker Compose and k6.
 
-- Built a reactive API gateway with route validation, API-key and JWT authentication, and an atomic Redis token bucket shared across two Java replicas.
+- Built a Java 21 and Spring WebFlux gateway with API-key and JWT authentication. Verified that two replicas sharing a Redis/Lua quota admitted 12 of 34 requests and returned HTTP 429 for the other 22 in a local burst test.
 - Implemented round robin, least-connections selection, bounded failover and circuit breakers. Verified Redis outage behavior, upstream recovery and single-attempt mutations using integration and fault tests.
 - Built a PostgreSQL-backed route control plane and React console for live route management. Tested race-safe writes, invalid proposals, persistent routes and cross-replica activation.
 

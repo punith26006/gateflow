@@ -71,7 +71,7 @@ Use `admin_token` from the same local file to sign in to the admin console. Crea
 
 These results describe specific local workloads. See the [Kubernetes evidence and raw results](docs/evidence/KUBERNETES.md), [Compose benchmarks](docs/benchmark-results.md), and [recorded demo](docs/demo.md).
 
-GitHub Actions recorded successful runs for the [original integration suite](https://github.com/punith26006/gateflow/actions/runs/51037971450), [production Compose preflight](https://github.com/punith26006/gateflow/actions/runs/51092411163), and [Kubernetes preflight](https://github.com/punith26006/gateflow/actions/runs/51092411105). The Kubernetes runtime and rollout measurements above came from local kind runs.
+On December 23, both hosted CI jobs passed on published commit `11559e7`. The production Compose preflight also passed with VM deployment disabled. Kubernetes runtime and rollout measurements came from local kind runs. [Full CI](https://github.com/punith26006/gateflow/actions/runs/51229885544) · [Production preflight](https://github.com/punith26006/gateflow/actions/runs/51230983675) · [Kubernetes preflight](https://github.com/punith26006/gateflow/actions/runs/51092411105)
 
 ## Developer checks
 
@@ -80,7 +80,7 @@ GitHub Actions recorded successful runs for the [original integration suite](htt
 .\mvnw.cmd -B -ntp -Predis-it verify
 ```
 
-Use `./mvnw` on Linux or macOS. The `redis-it` profile starts its own Redis instance through Testcontainers. The independent baseline passed 44 JVM tests, two real Redis tests, and two Chromium browser tests. See the [test guide](docs/testing.md) and [failure scenarios](docs/failure-scenarios.md). Use the [isolated audit procedure](docs/deployment.md#separate-audit-deployment) for tests that stop services.
+Use `./mvnw` on Linux or macOS. The `redis-it` profile starts its own Redis instance through Testcontainers. The Day 2 local audit passed 44 JVM tests, two real Redis tests and three Chromium browser tests. See the [test guide](docs/testing.md) and [failure scenarios](docs/failure-scenarios.md). Use the [isolated audit procedure](docs/deployment.md#separate-audit-deployment) for tests that stop services.
 
 ## Deployment paths
 
