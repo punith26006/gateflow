@@ -1,0 +1,20 @@
+{
+  "gateway-a": {
+    "bench:200": 50673,
+    "bench:503": 4707,
+    "bench:504": 21,
+    "bench:cancelled": 89,
+    "upstream:upstream-a:cancelled": 23,
+    "upstream:upstream-a:circuit_open": 6650,
+    "upstream:upstream-a:response": 23543,
+    "upstream:upstream-a:upstream_timeout": 22,
+    "upstream:upstream-b:cancelled": 59,
+    "upstream:upstream-b:circuit_open": 4842,
+    "upstream:upstream-b:response": 27130,
+    "upstream:upstream-b:upstream_timeout": 12
+  },
+  "redis": {
+    "evalsha:calls": 55488,
+    "evalsha:usec": 2483129
+  }
+}

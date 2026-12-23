@@ -1,0 +1,20 @@
+{
+  "gateway-a": {
+    "bench:200": 12432,
+    "bench:cancelled": 1,
+    "upstream:upstream-a:response": 6216,
+    "upstream:upstream-b:response": 6216
+  },
+  "gateway-b": {
+    "bench:200": 12427,
+    "bench:cancelled": 17,
+    "upstream:upstream-a:cancelled": 16,
+    "upstream:upstream-a:response": 6206,
+    "upstream:upstream-b:cancelled": 1,
+    "upstream:upstream-b:response": 6221
+  },
+  "redis": {
+    "evalsha:calls": 24875,
+    "evalsha:usec": 1434407
+  }
+}

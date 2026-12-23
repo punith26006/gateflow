@@ -20,11 +20,12 @@ Read [`benchmarks/run.js`](../../benchmarks/run.js), [`benchmarks/run.py`](../..
 
 ### Read the code line by line
 
-1. [run.js:21](../../benchmarks/run.js#L21) — ``warmup: { executor: 'constant-vus', vus: clients, duration: `${warm}s`, gracefulStop: '0s' },``. Warm the workload before observing metrics.
-2. [run.js:31](../../benchmarks/run.js#L31) — ``if (exec.scenario.name !== 'steady') return;``. Exclude warm-up from custom counts.
-3. [run.js:35](../../benchmarks/run.js#L35) — ``limited.add(Number(response.status === 429));``. Separate expected quota rejection from other errors.
-4. [run.js:37](../../benchmarks/run.js#L37) — ``latency.add(response.timings.duration);``. Measure steady request latency.
-5. [run.py:94](../../benchmarks/run.py#L94) — ``resources = observer.submit(sample_resources, warm + steady / 2) if steady >= 30 else None``. Collect a Docker CPU and memory observation.
+1. [run.js:24](../../benchmarks/run.js#L24) — ``warmup: { executor: 'constant-vus', vus: clients, duration: `${warm}s`, gracefulStop: '0s' },``. Warm the workload before observing metrics.
+2. [run.js:34](../../benchmarks/run.js#L34) — ``if (exec.scenario.name !== 'steady') return;``. Exclude warm-up from custom counts.
+3. [run.js:38](../../benchmarks/run.js#L38) — ``limited.add(Number(response.status === 429));``. Separate expected quota rejection from other errors.
+4. [run.js:40](../../benchmarks/run.js#L40) — ``latency.add(response.timings.duration);``. Measure steady request latency.
+5. [run.py:107](../../benchmarks/run.py#L107) — ``resources = observer.submit(sample_resources, warm + steady / 2) if steady >= 30 else None``. Collect a Docker CPU and memory observation.
+6. [run.py:117](../../benchmarks/run.py#L117) — ``after = {gateway: gateway_counters(compose, gateway) for gateway in gateways}``. Compare with the pre-run counters to identify admissions, route outcomes and upstream attempts across the warm-up and measured periods.
 
 ## Engineering implications
 
@@ -38,7 +39,7 @@ Read [`benchmarks/run.js`](../../benchmarks/run.js), [`benchmarks/run.py`](../..
 
 ## Practice and interview
 
-Compute successful and total RPS for one raw row and explain the difference.
+Compute successful and total RPS for one raw row. Compare steady k6 HTTP 503 with the gateway's admission series. Explain why a gateway counter spanning warm-up and steady traffic can exceed the k6 steady count.
 
 **Question.** Why report average and p99 together?
 

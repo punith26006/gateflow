@@ -7,6 +7,7 @@ x-benchmark-gateway: &benchmark-gateway
     SPRING_CONFIG_ADDITIONAL_LOCATION: file:/benchmark/
     GATEFLOW_BIND: 0.0.0.0
     GATEFLOW_MANAGEMENT_BIND: 0.0.0.0
+    GATEFLOW_BENCH_MAX_IN_FLIGHT: ${GATEFLOW_BENCH_MAX_IN_FLIGHT:-64}
     GATEFLOW_API_KEY_SHA256: ${GATEFLOW_API_KEY_SHA256:?Generate demo credentials}
     GATEFLOW_JWT_SECRET_BASE64: ${GATEFLOW_JWT_SECRET_BASE64:?Generate demo credentials}
     REDIS_HOST: redis

@@ -15,6 +15,9 @@ const latency = new Trend('steady_latency', true);
 const successLatency = new Trend('steady_success_latency', true);
 const hits = new Counter('steady_cache_hits');
 const unavailable = new Counter('steady_503');
+const badGateway = new Counter('steady_502');
+const gatewayTimeout = new Counter('steady_504');
+const transport = new Counter('steady_transport_errors');
 
 export const options = {
   scenarios: {
@@ -38,6 +41,9 @@ export default function () {
   if (response.status === 200) successLatency.add(response.timings.duration);
   hits.add(Number(response.headers['X-Gateflow-Cache'] === 'HIT'));
   unavailable.add(Number(response.status === 503));
+  badGateway.add(Number(response.status === 502));
+  gatewayTimeout.add(Number(response.status === 504));
+  transport.add(Number(response.status === 0));
 }
 
 export function handleSummary(data) {

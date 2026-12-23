@@ -1,5 +1,7 @@
 gateflow:
   quota-namespace: benchmark
+  limits:
+    max-in-flight: ${GATEFLOW_BENCH_MAX_IN_FLIGHT:64}
   routes:
     - id: bench
       prefix: /bench

@@ -1,0 +1,9 @@
+{
+  "platform": "Windows-11-10.0.26300-SP0",
+  "hostLogicalCpus": 12,
+  "startedUtc": "2026-12-23T02:46:04Z",
+  "docker": "29.9.1 CPUs=12 RAM=8167542784",
+  "k6Image": "grafana/k6@sha256:4fd3a694926b064d3491d9b02b01cde886583c4931f1223816e3d9a7bdfa7e0f",
+  "gatewayImage": "sha256:d6d3d9610ec35ff409db75ac2d6dceb9871a3d41bc3cc9ac9f0e44eb81d1c8dd",
+  "maxInFlightPerGateway": 64
+}

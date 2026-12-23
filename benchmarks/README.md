@@ -6,11 +6,14 @@ With Docker running and `gateflow-local:0.1.0` built by `python demo/manage.py u
 python benchmarks/run.py .local/benchmark-check --quick
 python benchmarks/run.py .local/benchmark-run
 python benchmarks/run.py .local/policy-run --policies --vus 10
+python benchmarks/run.py .local/diagnostic-run --repeats 1 --vus 10 50 100
 ```
 
 Use a new output directory for each invocation. The runner creates a private benchmark project, uses a separate high-capacity quota configuration and removes only its own containers and networks afterward. The three topologies are one direct Python upstream, one gateway distributing to two upstreams, and requests split over two gateways and two upstreams. Both gateway topologies use one Redis primary. All send `GET /bench?fixture=1`. Authentication and caching are disabled for this isolated route.
 
 The full matrix uses 10, 50, and 100 constant VUs, 10 seconds of warm-up, 30 measured seconds, and three runs per topology and load level. The runner records k6 summaries, admission and failure counts, p50/p95/p99, a Docker CPU and memory sample when available, and a CSV. Quick mode checks compatibility at one load level. Use `success_rps` and `success_p95_ms` alongside error counts when a topology sheds load. The direct baseline has one upstream, so differences include topology and fixture effects as well as gateway overhead.
+
+New trials report HTTP 502, 503 and 504 and transport failures separately in the steady CSV. Each proxied trial also saves a `.gateway.json` file with deltas for gateway route and attempt counters and Redis script calls and server-side execution time. Those snapshots bracket warm-up and steady traffic together. Use the sampled Docker CPU, memory and PIDs alongside these deltas. Set `GATEFLOW_BENCH_MAX_IN_FLIGHT` to vary the benchmark-only admission and per-origin pool limits. The ordinary default is 64 per replica. Use a fresh result directory for the comparison.
 
 The [final six-case policy audit](../docs/benchmark-results.md) adds sliding window, least connections, and cache-enabled cases, plus averages, cache hits and HTTP 503 counts.
 

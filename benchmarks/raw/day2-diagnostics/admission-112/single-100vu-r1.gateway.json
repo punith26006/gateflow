@@ -1,0 +1,22 @@
+{
+  "gateway-a": {
+    "bench:200": 63012,
+    "bench:503": 7443,
+    "bench:504": 104,
+    "bench:cancelled": 89,
+    "upstream:upstream-a:cancelled": 63,
+    "upstream:upstream-a:circuit_open": 8260,
+    "upstream:upstream-a:response": 32202,
+    "upstream:upstream-a:upstream_timeout": 25,
+    "upstream:upstream-b:cancelled": 11,
+    "upstream:upstream-b:circuit_open": 8907,
+    "upstream:upstream-b:response": 30811,
+    "upstream:upstream-b:upstream_timeout": 92
+  },
+  "redis": {
+    "eval:calls": 6,
+    "eval:usec": 463,
+    "evalsha:calls": 70646,
+    "evalsha:usec": 3734941
+  }
+}
